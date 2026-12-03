@@ -58,7 +58,6 @@ ignore = [
 python_version = "3.11"
 strict = true
 mypy_path = "src"
-packages = ["codepack"]
 files = ["src", "tests"]
 warn_unused_configs = true
 warn_redundant_casts = true

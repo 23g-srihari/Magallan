@@ -26,9 +26,10 @@ models/
 *.onnx
 *.onnx.data
 
-# Markdown Docs (ignore internal notes/docs; keep only README.md)
+# Markdown Docs & Local Architectural Guardrails
 *.md
 !README.md
+tests/test_architecture_rules.py
 
 # Python Virtual Environments & Caches
 .venv/
