@@ -17,6 +17,7 @@ from codepack.adapters.parsing.ast_helpers import (
     slice_utf8,
     unwrap_decorated_node,
 )
+from codepack.adapters.parsing.skeleton_builder import render_tree_skeleton
 from codepack.config import CodePackSettings, ParsingError, load_settings
 from codepack.domain.contracts import (
     FileSkeleton,
@@ -37,7 +38,7 @@ from codepack.ports import ParsedFile, TokenCounter
 
 HEAD_SAMPLE_BYTES = 512
 MIN_SUBBLOCK_COUNT = 2
-SKELETON_PREVIEW_LIMIT = 40
+MAX_SYMBOLS_PER_FILE = 2000
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +97,7 @@ class TreeSitterCodeParser:
         source_bytes: bytes,
         indexed_at: datetime,
     ) -> ParsedFile:
-        """Parse source bytes into immutable AST symbols, sub-blocks, and parse diagnostics."""
+        """Parse source bytes into immutable AST symbols, '...' skeleton, and diagnostics."""
         normalized_path = normalize_repo_path(file_path)
         if len(source_bytes) > self._settings.max_file_bytes:
             raise ParsingError(
@@ -112,8 +113,17 @@ class TreeSitterCodeParser:
         tree = parser.parse(source_bytes)
         symbols = self._extract_symbols(tree, normalized_path, spec, source_bytes)
         error_count = _count_syntax_errors(tree.root_node)
-        skeleton = self._build_placeholder_skeleton(
-            normalized_path, spec, source_bytes, symbols, indexed_at
+        skeleton_text, token_count, line_count = render_tree_skeleton(
+            tree, source_bytes, spec, self._settings, self._token_counter
+        )
+        skeleton = FileSkeleton(
+            file_path=normalized_path,
+            language=spec.language,
+            file_hash=compute_file_hash(source_bytes),
+            skeleton_text=skeleton_text,
+            token_count=token_count,
+            line_count=line_count,
+            indexed_at=indexed_at,
         )
         return ParsedFile(
             file_skeleton=skeleton,
@@ -133,7 +143,7 @@ class TreeSitterCodeParser:
         extracted: list[SymbolChunk] = []
         occurrences: dict[str, int] = {}
         stack: list[tuple[Node, tuple[str, ...]]] = [(tree.root_node, ())]
-        while stack:
+        while stack and len(extracted) < MAX_SYMBOLS_PER_FILE:
             outer_node, scope_path = stack.pop()
             if outer_node is tree.root_node:
                 stack.extend((child, scope_path) for child in reversed(outer_node.named_children))
@@ -261,24 +271,3 @@ class TreeSitterCodeParser:
                 )
             )
         return chunks
-
-    def _build_placeholder_skeleton(
-        self,
-        file_path: str,
-        spec: LanguageSpec,
-        source_bytes: bytes,
-        symbols: list[SymbolChunk],
-        indexed_at: datetime,
-    ) -> FileSkeleton:
-        skeleton_lines = [symbol.signature for symbol in symbols[:SKELETON_PREVIEW_LIMIT]]
-        skeleton_text = "\n".join(skeleton_lines)
-        line_count = len(source_bytes.splitlines())
-        return FileSkeleton(
-            file_path=file_path,
-            language=spec.language,
-            file_hash=compute_file_hash(source_bytes),
-            skeleton_text=skeleton_text,
-            token_count=self._token_counter.count_tokens(skeleton_text),
-            line_count=line_count,
-            indexed_at=indexed_at,
-        )

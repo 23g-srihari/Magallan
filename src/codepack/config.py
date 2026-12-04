@@ -14,6 +14,8 @@ DEFAULT_MAX_FILE_BYTES = 1_048_576
 MIN_FILE_BYTES = 1024
 DEFAULT_SYMBOL_MAX_TOKENS = 400
 MIN_SYMBOL_MAX_TOKENS = 64
+DEFAULT_SKELETON_MAX_TOKENS = 1500
+MIN_SKELETON_TOKENS = 128
 DEFAULT_BUSY_TIMEOUT_MS = 5000
 MIN_BUSY_TIMEOUT_MS = 100
 DEFAULT_DEBOUNCE_MS = 250
@@ -78,6 +80,11 @@ class CodePackSettings(BaseModel):
         default=DEFAULT_SYMBOL_MAX_TOKENS,
         strict=True,
         ge=MIN_SYMBOL_MAX_TOKENS,
+    )
+    skeleton_max_tokens: int = Field(
+        default=DEFAULT_SKELETON_MAX_TOKENS,
+        strict=True,
+        ge=MIN_SKELETON_TOKENS,
     )
     busy_timeout_ms: int = Field(
         default=DEFAULT_BUSY_TIMEOUT_MS,
