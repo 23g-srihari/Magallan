@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 DEFAULT_MAX_TOKENS = 3000
 MIN_PACK_TOKENS = 256
 MAX_PACK_TOKENS = 32000
+DEFAULT_TOKEN_ENCODING = "cl100k_base"
 DEFAULT_MAX_FILE_BYTES = 1_048_576
 MIN_FILE_BYTES = 1024
 DEFAULT_BUSY_TIMEOUT_MS = 5000
@@ -40,6 +41,10 @@ class ConfigurationError(CodePackError):
     """Raised when configuration values violate invariant boundaries."""
 
 
+class TokenizationError(CodePackError):
+    """Raised when a token encoder cannot be loaded or applied."""
+
+
 def utc_now() -> datetime:
     """Return the current timezone-aware UTC timestamp."""
     return datetime.now(UTC)
@@ -51,6 +56,7 @@ class CodePackSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", validate_assignment=True)
 
     db_relative_path: str = DEFAULT_DB_RELATIVE_PATH
+    token_encoding: str = DEFAULT_TOKEN_ENCODING
     max_tokens: int = Field(
         default=DEFAULT_MAX_TOKENS,
         strict=True,
@@ -105,7 +111,7 @@ class CodePackSettings(BaseModel):
         ge=MIN_IVF_THRESHOLD_CHUNKS,
     )
 
-    @field_validator("db_relative_path", "embedding_model", "reranker_model")
+    @field_validator("db_relative_path", "token_encoding", "embedding_model", "reranker_model")
     @classmethod
     def _reject_blank_text(cls, candidate_text: str) -> str:
         stripped_text = candidate_text.strip()

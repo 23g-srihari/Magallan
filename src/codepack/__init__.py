@@ -4,6 +4,7 @@ from codepack.config import (
     CodePackError,
     CodePackSettings,
     ConfigurationError,
+    TokenizationError,
     load_settings,
     utc_now,
 )
@@ -12,6 +13,7 @@ __all__ = [
     "CodePackError",
     "CodePackSettings",
     "ConfigurationError",
+    "TokenizationError",
     "load_settings",
     "utc_now",
 ]
