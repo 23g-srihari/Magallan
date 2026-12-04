@@ -1,5 +1,12 @@
 """Pure language registry and deterministic AST grammar profile contracts."""
 
+from codepack.domain.parsing.chunking import (
+    AstBlockSpan,
+    clean_comment_lines,
+    extract_symbol_signature,
+    group_ast_subblocks,
+    strip_python_string_quotes,
+)
 from codepack.domain.parsing.languages import (
     ALL_LANGUAGE_SPECS,
     COMPOUND_EXTENSION_TO_LANGUAGE,
@@ -21,10 +28,15 @@ __all__ = [
     "FILENAME_TO_LANGUAGE",
     "LANGUAGE_SPECS",
     "SHEBANG_TO_LANGUAGE",
+    "AstBlockSpan",
     "GrammarProfile",
     "LanguageSpec",
+    "clean_comment_lines",
     "detect_language",
     "detect_language_spec",
+    "extract_symbol_signature",
     "get_language_spec",
+    "group_ast_subblocks",
+    "strip_python_string_quotes",
     "supported_languages",
 ]

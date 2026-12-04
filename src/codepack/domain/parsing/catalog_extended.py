@@ -106,7 +106,7 @@ EXTENDED_LANGUAGES: tuple[LanguageSpec, ...] = (
     LanguageSpec("toml", "toml", "TOML", CONFIG_MARKUP_PROFILE, (".toml",)),
     LanguageSpec("json", "json", "JSON", CONFIG_MARKUP_PROFILE, (".json",)),
     LanguageSpec("json5", "json5", "JSON5", CONFIG_MARKUP_PROFILE, (".json5",)),
-    LanguageSpec("jsonc", "jsonc", "JSONC", CONFIG_MARKUP_PROFILE, (".jsonc",)),
+    LanguageSpec("jsonc", "json5", "JSONC", CONFIG_MARKUP_PROFILE, (".jsonc",)),
     LanguageSpec(
         "hcl", "hcl", "HCL / Terraform", CONFIG_MARKUP_PROFILE, (".hcl", ".tf", ".tfvars")
     ),

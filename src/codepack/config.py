@@ -12,6 +12,8 @@ MAX_PACK_TOKENS = 32000
 DEFAULT_TOKEN_ENCODING = "cl100k_base"
 DEFAULT_MAX_FILE_BYTES = 1_048_576
 MIN_FILE_BYTES = 1024
+DEFAULT_SYMBOL_MAX_TOKENS = 400
+MIN_SYMBOL_MAX_TOKENS = 64
 DEFAULT_BUSY_TIMEOUT_MS = 5000
 MIN_BUSY_TIMEOUT_MS = 100
 DEFAULT_DEBOUNCE_MS = 250
@@ -45,6 +47,10 @@ class TokenizationError(CodePackError):
     """Raised when a token encoder cannot be loaded or applied."""
 
 
+class ParsingError(CodePackError):
+    """Raised when a source file cannot be decoded, validated, or parsed."""
+
+
 def utc_now() -> datetime:
     """Return the current timezone-aware UTC timestamp."""
     return datetime.now(UTC)
@@ -67,6 +73,11 @@ class CodePackSettings(BaseModel):
         default=DEFAULT_MAX_FILE_BYTES,
         strict=True,
         ge=MIN_FILE_BYTES,
+    )
+    symbol_max_tokens: int = Field(
+        default=DEFAULT_SYMBOL_MAX_TOKENS,
+        strict=True,
+        ge=MIN_SYMBOL_MAX_TOKENS,
     )
     busy_timeout_ms: int = Field(
         default=DEFAULT_BUSY_TIMEOUT_MS,

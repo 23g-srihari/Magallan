@@ -39,7 +39,7 @@ CORE_LANGUAGES: tuple[LanguageSpec, ...] = (
         (".js", ".mjs", ".cjs"),
         shebangs=("node", "nodejs", "deno", "bun"),
     ),
-    LanguageSpec("jsx", "jsx", "JSX", JS_TS_PROFILE, (".jsx",)),
+    LanguageSpec("jsx", "javascript", "JSX", JS_TS_PROFILE, (".jsx",)),
     LanguageSpec(
         "typescript",
         "typescript",

@@ -43,11 +43,19 @@ class SymbolChunk(CodePackContract):
     end_line: int = Field(strict=True, ge=1)
     content_hash: str
     token_count: int = Field(strict=True, ge=0)
+    parent_symbol_id: str | None = None
 
     @field_validator("symbol_id", "name", "qualified_name", "signature", "body")
     @classmethod
     def _validate_required_text(cls, candidate_text: str) -> str:
         return require_non_blank(candidate_text, "SymbolChunk text field")
+
+    @field_validator("parent_symbol_id")
+    @classmethod
+    def _validate_optional_parent_id(cls, candidate_id: str | None) -> str | None:
+        if candidate_id is None:
+            return None
+        return require_non_blank(candidate_id, "parent_symbol_id")
 
     @field_validator("file_path")
     @classmethod
