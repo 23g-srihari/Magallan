@@ -7,6 +7,10 @@ from types import MappingProxyType
 
 from codepack.domain.parsing.catalog_core import CORE_LANGUAGES
 from codepack.domain.parsing.catalog_extended import EXTENDED_LANGUAGES
+from codepack.domain.parsing.disambiguation import (
+    AMBIGUOUS_SHARED_EXTENSIONS,
+    disambiguate_extension,
+)
 from codepack.domain.parsing.profiles import GrammarProfile, LanguageSpec
 
 UTF8_BOM = "\ufeff"
@@ -19,8 +23,17 @@ DOCKER_PREFIXES = ("dockerfile.", "containerfile.")
 ALL_LANGUAGE_SPECS: tuple[LanguageSpec, ...] = (*CORE_LANGUAGES, *EXTENDED_LANGUAGES)
 
 
-def _register_unique(target_map: dict[str, str], key: str, value: str, label: str) -> None:
+def _register_unique(
+    target_map: dict[str, str],
+    key: str,
+    value: str,
+    label: str,
+    *,
+    allow_shared: bool = False,
+) -> None:
     if key in target_map and target_map[key] != value:
+        if allow_shared:
+            return
         raise ValueError(f"Duplicate {label} mapping for {key!r}: {target_map[key]} vs {value}")
     target_map[key] = value
 
@@ -46,9 +59,15 @@ def _build_lookup_tables(
         for extension in spec.extensions:
             lowered_ext = extension.lower()
             bucket = compound_ext_map if lowered_ext.count(".") > SINGLE_DOT_COUNT else ext_map
-            _register_unique(bucket, lowered_ext, spec.language, "extension")
+            _register_unique(
+                bucket,
+                lowered_ext,
+                spec.language,
+                "extension",
+                allow_shared=lowered_ext in AMBIGUOUS_SHARED_EXTENSIONS,
+            )
         for filename in spec.filenames:
-            _register_unique(filename_map, filename, spec.language, "filename")
+            _register_unique(filename_map, filename.lower(), spec.language, "filename")
         for shebang in spec.shebangs:
             _register_unique(shebang_map, shebang.lower(), spec.language, "shebang")
     return (
@@ -88,10 +107,10 @@ def _extract_candidate_filename(file_path: str) -> str | None:
     return file_name
 
 
-def _match_filename_or_extension(file_name: str) -> str | None:
+def _match_filename_or_extension(file_name: str, head_text: str) -> str | None:
     lowered_name = file_name.lower()
-    if file_name in FILENAME_TO_LANGUAGE:
-        return FILENAME_TO_LANGUAGE[file_name]
+    if lowered_name in FILENAME_TO_LANGUAGE:
+        return FILENAME_TO_LANGUAGE[lowered_name]
     if lowered_name.startswith(DOCKER_PREFIXES):
         return "dockerfile"
     name_path = PurePosixPath(lowered_name)
@@ -99,7 +118,12 @@ def _match_filename_or_extension(file_name: str) -> str | None:
         compound_ext = "".join(name_path.suffixes[-MIN_COMPOUND_SUFFIX_COUNT:])
         if compound_ext in COMPOUND_EXTENSION_TO_LANGUAGE:
             return COMPOUND_EXTENSION_TO_LANGUAGE[compound_ext]
-    return EXTENSION_TO_LANGUAGE.get(name_path.suffix) if name_path.suffix else None
+    if not name_path.suffix:
+        return None
+    disambiguated = disambiguate_extension(name_path.suffix, head_text)
+    if disambiguated is not None:
+        return disambiguated
+    return EXTENSION_TO_LANGUAGE.get(name_path.suffix)
 
 
 def _extract_command_name(raw_token: str) -> str:
@@ -145,11 +169,11 @@ def get_language_spec(language: str) -> LanguageSpec | None:
 
 
 def detect_language(file_path: str, head_text: str = "") -> str | None:
-    """Classify a repository or workspace path into a canonical language key in O(1) time."""
+    """Classify a repository or workspace path into a canonical language key cleanly."""
     file_name = _extract_candidate_filename(file_path)
     if file_name is None:
         return None
-    path_match = _match_filename_or_extension(file_name)
+    path_match = _match_filename_or_extension(file_name, head_text)
     if path_match is not None:
         return path_match
     return _detect_shebang_language(head_text)

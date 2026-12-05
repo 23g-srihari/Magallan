@@ -1,36 +1,61 @@
 """Immutable domain models flowing across parsing, storage, retrieval, and packing."""
 
 from datetime import datetime
+from hashlib import sha256
 
 from pydantic import Field, field_validator, model_validator
 
 from codepack.domain.contracts.base import (
     CodePackContract,
     EdgeKind,
+    ResolutionStatus,
     SymbolKind,
     normalize_repo_path,
     require_finite_score,
     require_non_blank,
     require_sha256_hex,
+    require_strict_int,
     require_utc_datetime,
 )
+
+SYMBOL_KEY_DIGEST_CHARS = 12
 
 
 def build_symbol_id(file_path: str, qualified_name: str, occurrence: int = 1) -> str:
     """Build a deterministic, line-shift-immune identifier for a parsed AST symbol."""
-    if isinstance(occurrence, bool) or occurrence < 1:
-        raise ValueError("Symbol occurrence must be an integer >= 1.")
+    checked_occurrence = require_strict_int(occurrence, "Symbol occurrence", minimum=1)
     normalized_path = normalize_repo_path(file_path)
     clean_name = require_non_blank(qualified_name, "qualified_name")
-    if occurrence == 1:
+    if checked_occurrence == 1:
         return f"{normalized_path}::{clean_name}"
-    return f"{normalized_path}::{clean_name}#{occurrence}"
+    return f"{normalized_path}::{clean_name}#{checked_occurrence}"
+
+
+def build_symbol_key(
+    file_path: str,
+    qualified_name: str,
+    kind: SymbolKind,
+    signature: str,
+    occurrence: int = 1,
+) -> str:
+    """Build an overload-stable key combining kind and normalized signature hash."""
+    checked_occurrence = require_strict_int(occurrence, "Symbol occurrence", minimum=1)
+    normalized_path = normalize_repo_path(file_path)
+    clean_name = require_non_blank(qualified_name, "qualified_name")
+    clean_signature = " ".join(signature.split())
+    sig_payload = f"{kind.value}\x00{clean_signature}".encode()
+    sig_tag = sha256(sig_payload).hexdigest()[:SYMBOL_KEY_DIGEST_CHARS]
+    base_key = f"{normalized_path}::{clean_name}[{kind.value}:{sig_tag}]"
+    if checked_occurrence == 1:
+        return base_key
+    return f"{base_key}#{checked_occurrence}"
 
 
 class SymbolChunk(CodePackContract):
     """Intact AST symbol unit preserving full signature, docstring, and source body."""
 
     symbol_id: str
+    symbol_key: str = ""
     file_path: str
     language: str
     kind: SymbolKind
@@ -44,6 +69,9 @@ class SymbolChunk(CodePackContract):
     content_hash: str
     token_count: int = Field(strict=True, ge=0)
     parent_symbol_id: str | None = None
+    part_index: int | None = Field(default=None, strict=True, ge=1)
+    part_count: int | None = Field(default=None, strict=True, ge=1)
+    is_partial: bool = False
 
     @field_validator("symbol_id", "name", "qualified_name", "signature", "body")
     @classmethod
@@ -73,9 +101,20 @@ class SymbolChunk(CodePackContract):
         return require_sha256_hex(candidate_hash)
 
     @model_validator(mode="after")
-    def _validate_line_span(self) -> "SymbolChunk":
+    def _validate_chunk_invariants(self) -> "SymbolChunk":
         if self.end_line < self.start_line:
             raise ValueError("end_line must be >= start_line.")
+        if not self.symbol_id.startswith(f"{self.file_path}::"):
+            raise ValueError("symbol_id must begin with normalized file_path:: prefix.")
+        if self.part_index is not None and (
+            self.part_count is None or self.part_index > self.part_count
+        ):
+            raise ValueError("part_index requires part_count >= part_index.")
+        if not self.symbol_key:
+            default_key = build_symbol_key(
+                self.file_path, self.qualified_name, self.kind, self.signature
+            )
+            object.__setattr__(self, "symbol_key", default_key)
         return self
 
 
@@ -120,6 +159,8 @@ class DependencyEdge(CodePackContract):
     target_file: str | None = None
     kind: EdgeKind
     line_number: int = Field(strict=True, ge=1)
+    resolution_status: ResolutionStatus | None = None
+    confidence: float = 1.0
 
     @field_validator("source_file")
     @classmethod
@@ -137,6 +178,27 @@ class DependencyEdge(CodePackContract):
     @classmethod
     def _validate_symbol_labels(cls, candidate_label: str) -> str:
         return require_non_blank(candidate_label, "DependencyEdge label")
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def _validate_confidence(cls, candidate_confidence: object) -> float:
+        bounded = require_finite_score(candidate_confidence)
+        if bounded < 0.0 or bounded > 1.0:
+            raise ValueError("confidence must fall within [0.0, 1.0].")
+        return bounded
+
+    @model_validator(mode="after")
+    def _validate_resolution_consistency(self) -> "DependencyEdge":
+        if self.resolution_status is None:
+            inferred = (
+                ResolutionStatus.RESOLVED
+                if self.target_file is not None
+                else ResolutionStatus.EXTERNAL
+            )
+            object.__setattr__(self, "resolution_status", inferred)
+        elif self.resolution_status == ResolutionStatus.RESOLVED and self.target_file is None:
+            raise ValueError("Resolved dependency edge must provide target_file.")
+        return self
 
 
 class SearchHit(CodePackContract):
@@ -180,6 +242,17 @@ class PackedContext(CodePackContract):
 
     @model_validator(mode="after")
     def _validate_token_budget(self) -> "PackedContext":
+        symbol_ids = [chunk.symbol_id for chunk in self.symbols]
+        if len(symbol_ids) != len(set(symbol_ids)):
+            raise ValueError("PackedContext symbols must not contain duplicate symbol_id values.")
+        skeleton_paths = [skel.file_path for skel in self.skeletons]
+        if len(skeleton_paths) != len(set(skeleton_paths)):
+            raise ValueError("PackedContext skeletons must not contain duplicate file_path values.")
+        minimum_tokens = sum(chunk.token_count for chunk in self.symbols) + sum(
+            skel.token_count for skel in self.skeletons
+        )
+        if self.total_tokens < minimum_tokens:
+            raise ValueError("total_tokens must cover included symbol and skeleton tokens.")
         if self.total_tokens > self.max_tokens:
             raise ValueError("total_tokens must not exceed max_tokens.")
         return self
@@ -211,7 +284,9 @@ class IndexHealth(CodePackContract):
         return require_utc_datetime(candidate_timestamp)
 
     @model_validator(mode="after")
-    def _validate_symbol_counts(self) -> "IndexHealth":
+    def _validate_health_invariants(self) -> "IndexHealth":
+        if self.is_healthy and not self.db_exists:
+            raise ValueError("is_healthy cannot be True when db_exists is False.")
         if self.embedded_symbols > self.total_symbols:
             raise ValueError("embedded_symbols must not exceed total_symbols.")
         return self

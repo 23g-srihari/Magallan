@@ -2,6 +2,7 @@
 
 import math
 import re
+import unicodedata
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import PurePosixPath, PureWindowsPath
@@ -23,6 +24,18 @@ class SymbolKind(StrEnum):
     STRUCT = "struct"
     ENUM = "enum"
     MODULE = "module"
+    CONSTRUCTOR = "constructor"
+    PROPERTY = "property"
+    MACRO = "macro"
+    TYPE_ALIAS = "type_alias"
+    NAMESPACE = "namespace"
+    SECTION = "section"
+    HEADING = "heading"
+    KEY = "key"
+    TAG = "tag"
+    RULE = "rule"
+    VARIABLE = "variable"
+    CONSTANT = "constant"
 
 
 class EdgeKind(StrEnum):
@@ -35,32 +48,59 @@ class EdgeKind(StrEnum):
     EXPORTS = "exports"
 
 
+class ResolutionStatus(StrEnum):
+    """Resolution confidence category for syntactic dependency edge targets."""
+
+    RESOLVED = "resolved"
+    EXTERNAL = "external"
+    AMBIGUOUS = "ambiguous"
+    UNRESOLVED = "unresolved"
+
+
 class CodePackContract(BaseModel):
     """Immutable base contract forbidding mutation and undeclared fields."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid", validate_assignment=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-def require_non_blank(raw_text: str, field_label: str) -> str:
-    """Strip outer whitespace and reject empty strings."""
+def require_strict_int(raw_number: object, field_label: str, *, minimum: int = 0) -> int:
+    """Validate an exact integer >= minimum while rejecting booleans and floats."""
+    if isinstance(raw_number, bool) or not isinstance(raw_number, int) or raw_number < minimum:
+        raise ValueError(f"{field_label} must be an integer >= {minimum}.")
+    return raw_number
+
+
+def require_non_blank(raw_text: object, field_label: str) -> str:
+    """Validate string type, strip outer whitespace, and reject empty strings."""
+    if not isinstance(raw_text, str):
+        raise ValueError(f"{field_label} must be a string.")
     cleaned_text = raw_text.strip()
     if not cleaned_text:
         raise ValueError(f"{field_label} must not be blank.")
     return cleaned_text
 
 
-def normalize_repo_path(raw_path: str) -> str:
-    """Normalize a repository-relative path to POSIX form and reject unsafe paths."""
+def _validate_relative_raw_path(raw_path: object) -> str:
+    if not isinstance(raw_path, str):
+        raise ValueError("Repository path must be a string.")
     if "\x00" in raw_path:
         raise ValueError("Repository path must not contain NUL bytes.")
-    trimmed = raw_path.strip()
+    trimmed = unicodedata.normalize("NFC", raw_path.strip())
     if not trimmed:
         raise ValueError("Repository path must not be blank.")
+    if trimmed.endswith(("/", "\\")):
+        raise ValueError(f"Repository path must point to a file, got: {raw_path!r}")
     if ":" in trimmed or PureWindowsPath(trimmed).is_absolute():
         raise ValueError(f"Repository path must be relative, got: {raw_path!r}")
     posix_candidate = MULTI_SLASH_PATTERN.sub("/", trimmed.replace("\\", "/"))
     if PurePosixPath(posix_candidate).is_absolute() or posix_candidate.startswith("/"):
         raise ValueError(f"Repository path must be relative, got: {raw_path!r}")
+    return posix_candidate
+
+
+def normalize_repo_path(raw_path: object) -> str:
+    """Normalize a repository-relative path to NFC POSIX form and reject unsafe paths."""
+    posix_candidate = _validate_relative_raw_path(raw_path)
     filtered_parts: list[str] = []
     for segment in PurePosixPath(posix_candidate).parts:
         if segment == "..":
@@ -72,16 +112,25 @@ def normalize_repo_path(raw_path: str) -> str:
     return "/".join(filtered_parts)
 
 
-def require_sha256_hex(raw_digest: str) -> str:
+def canonical_repo_path(raw_path: str) -> str:
+    """Return case-folded NFC POSIX key for case-insensitive filesystem lookups."""
+    return normalize_repo_path(raw_path).casefold()
+
+
+def require_sha256_hex(raw_digest: object) -> str:
     """Validate and lowercase a 64-character SHA-256 hex digest."""
+    if not isinstance(raw_digest, str):
+        raise ValueError("Digest must be a string.")
     normalized_digest = raw_digest.strip().lower()
     if len(normalized_digest) != SHA256_HEX_LENGTH or not set(normalized_digest) <= HEX_DIGITS:
         raise ValueError("Digest must be a 64-character SHA-256 hexadecimal string.")
     return normalized_digest
 
 
-def require_utc_datetime(raw_timestamp: datetime) -> datetime:
+def require_utc_datetime(raw_timestamp: object) -> datetime:
     """Reject naive datetimes and normalize timezone-aware timestamps to UTC."""
+    if not isinstance(raw_timestamp, datetime):
+        raise ValueError("Timestamp must be a datetime instance.")
     if raw_timestamp.tzinfo is None or raw_timestamp.utcoffset() is None:
         raise ValueError("Timestamp must be timezone-aware.")
     return raw_timestamp.astimezone(UTC)

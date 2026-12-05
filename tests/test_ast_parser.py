@@ -49,7 +49,7 @@ def test_all_118_languages_have_valid_grammars_and_docstring_stripping(
     for prefix in spec.profile.comment_prefixes:
         raw_comment, expected_text = SAMPLE_COMMENT_LINES_BY_PREFIX[prefix]
         assert clean_comment_lines([raw_comment], spec.profile.comment_prefixes) == expected_text
-    if spec.profile.profile_name == "python":
+    if spec.profile.body_docstring:
         assert strip_python_string_quotes('"""Docstring ok."""') == "Docstring ok."
         assert strip_python_string_quotes("'''Alt docstring.'''") == "Alt docstring."
         assert strip_python_string_quotes('r"""Raw \\d+ rule."""') == "Raw \\d+ rule."
@@ -78,12 +78,7 @@ def test_strip_python_string_quotes_handles_all_quote_forms(
 
 def test_clean_comment_lines_handles_multiline_jsdoc_and_empty_borders() -> None:
     """Normalize multi-line JSDoc blocks and discard border-only lines -> expect clean lines."""
-    raw_block = [
-        "/**",
-        " * Authenticate incoming session.",
-        " * @param user_id account key",
-        " */",
-    ]
+    raw_block = ["/**", " * Authenticate incoming session.", " * @param user_id account key", " */"]
     cleaned = clean_comment_lines(raw_block, ("//", "/*"))
     assert cleaned == "Authenticate incoming session.\n@param user_id account key"
 
@@ -106,7 +101,6 @@ def test_parse_python_decorated_async_class_method_and_comment_fallback() -> Non
     assert parsed.is_partial is False
     assert parsed.parse_errors == 0
     by_name = {chunk.qualified_name: chunk for chunk in parsed.symbols}
-
     assert set(by_name) == {"AuthController", "AuthController.login", "helper"}
     assert by_name["AuthController"].kind == SymbolKind.CLASS
     assert by_name["AuthController"].docstring == "Manage auth."
@@ -157,7 +151,7 @@ def test_parse_typescript_go_and_rust_multi_language_symbols() -> None:
     rust_map = {chunk.symbol_id: chunk for chunk in rust_parsed.symbols}
     assert rust_map["src/cache.rs::Cache"].kind == SymbolKind.STRUCT
     assert rust_map["src/cache.rs::Cache"].docstring == "Session store."
-    assert rust_map["src/cache.rs::Cache#2"].kind == SymbolKind.CLASS
+    assert "src/cache.rs::Cache#2" not in rust_map
     assert rust_map["src/cache.rs::Cache.len"].kind == SymbolKind.METHOD
     assert rust_map["src/cache.rs::Cache.len"].docstring == "Return size."
 
@@ -189,7 +183,6 @@ def test_duplicate_names_and_line_shift_immunity() -> None:
         b"def check(y: str) -> bool:\n    return bool(y)\n"
     )
     shifted_code = b"\n" * 10 + base_code
-
     base_parsed = parser.parse_file("src/dup.py", base_code, now)
     shifted_parsed = parser.parse_file("src/dup.py", shifted_code, now)
 
@@ -204,7 +197,7 @@ def test_duplicate_names_and_line_shift_immunity() -> None:
 
 
 def test_giant_function_splits_along_ast_blocks_with_parent_link() -> None:
-    """Split >symbol_max_tokens function into bounded AST sub-blocks -> parent_symbol_id linked."""
+    """Split >symbol_max_tokens function into bounded AST parts -> parent summary resolves."""
     settings = load_settings({"symbol_max_tokens": 80})
     parser = TreeSitterCodeParser(settings=settings)
     blocks = "\n".join(
@@ -219,13 +212,18 @@ def test_giant_function_splits_along_ast_blocks_with_parent_link() -> None:
     ).encode()
 
     parsed = parser.parse_file("src/orders.py", giant_source, datetime.now(UTC))
-    assert len(parsed.symbols) >= 3
-    for part in parsed.symbols:
+    by_id = {sym.symbol_id: sym for sym in parsed.symbols}
+    parts = [sym for sym in parsed.symbols if sym.part_index is not None]
+    assert len(parts) >= 3
+    parent = by_id["src/orders.py::process_order"]
+    assert parent.part_count == len(parts)
+    for part in parts:
         assert part.name == "process_order"
-        assert part.parent_symbol_id == "src/orders.py::process_order"
+        assert part.parent_symbol_id == parent.symbol_id
         assert part.signature == "def process_order(step: int, total: int) -> int:"
         assert part.docstring == "Process multi-step order."
         assert part.qualified_name.startswith("process_order#part_")
+        assert part.token_count <= 80
 
 
 def test_group_ast_subblocks_edge_cases() -> None:
@@ -260,8 +258,74 @@ def test_malformed_syntax_and_deep_nesting_do_not_crash() -> None:
 
     deep_nesting = b"def deep() -> int:\n    return " + b"(" * 1500 + b"1" + b")" * 1500 + b"\n"
     deep_parsed = parser.parse_file("src/deep.py", deep_nesting, now)
-    assert len(deep_parsed.symbols) == 1
-    assert deep_parsed.symbols[0].name == "deep"
+    parents = [chunk for chunk in deep_parsed.symbols if chunk.part_index is None]
+    assert len(parents) == 1
+    assert parents[0].name == "deep"
+    assert all(chunk.token_count <= 400 for chunk in deep_parsed.symbols)
+
+
+def test_deep_c_function_pointer_declarator_unwraps_cleanly() -> None:
+    """Unwrap >6 nested C pointer/array declarators -> expect exact 'fn' identifier."""
+    c_source = b"int (*(*(*(*(*(*(*fn)(int))[2])[3])[4])[5])[6])[7]() { return 0; }\n"
+    parsed = TreeSitterCodeParser().parse_file("src/deep_ptr.c", c_source, datetime.now(UTC))
+    assert len(parsed.symbols) == 1
+    assert parsed.symbols[0].name == "fn"
+    assert parsed.symbols[0].kind == SymbolKind.FUNCTION
+    assert "{ ... }" in parsed.file_skeleton.skeleton_text
+
+
+def test_malformed_utf8_and_comment_only_files_produce_zero_noise() -> None:
+    """Handle invalid UTF-8 bytes and comment-only files safely -> expect intact parse, 0 noise."""
+    parser = TreeSitterCodeParser()
+    now = datetime.now(UTC)
+
+    bad_utf8 = b"# \xff\xfe\xfd header\ndef healthy() -> int:\n    return 7\n"
+    parsed_bad = parser.parse_file("src/bad_utf8.py", bad_utf8, now)
+    assert [sym.qualified_name for sym in parsed_bad.symbols] == ["healthy"]
+    assert parsed_bad.diagnostics.encoding_fallback is True
+    assert parsed_bad.is_partial is True
+
+    comments_only = b"# just a note\n# second line\n"
+    parsed_comments = parser.parse_file("src/comments.py", comments_only, now)
+    assert parsed_comments.symbols == ()
+    assert parsed_comments.edges == ()
+    assert parsed_comments.parse_errors == 0
+
+
+def test_haskell_purescript_ocaml_and_dart_emit_zero_duplicate_or_type_noise() -> None:
+    """Reject signature arrow noise and wrapper duplicates in HS, PS, OCaml, Dart -> exact."""
+    parser = TreeSitterCodeParser()
+    now = datetime.now(UTC)
+
+    hs_source = (
+        b"module Main where\n"
+        b"data Point = Point Int Int\n"
+        b"add :: Int -> Int -> Int\n"
+        b"add a b = helper a b\n"
+    )
+    hs_parsed = parser.parse_file("src/Main.hs", hs_source, now)
+    assert [sym.qualified_name for sym in hs_parsed.symbols] == ["Point", "add"]
+
+    ps_source = (
+        b"module Main where\n"
+        b"data Point = Point Int Int\n"
+        b"add :: Int -> Int -> Int\n"
+        b"add a b = helper a b\n"
+    )
+    ps_parsed = parser.parse_file("src/Main.purs", ps_source, now)
+    assert [sym.qualified_name for sym in ps_parsed.symbols] == ["Point", "add"]
+
+    ml_source = b"module Inner = struct\n  let add a b = helper a b\nend\n"
+    ml_parsed = parser.parse_file("src/inner.ml", ml_source, now)
+    assert [sym.qualified_name for sym in ml_parsed.symbols] == ["Inner", "Inner.add"]
+
+    dart_source = (
+        b"class Base {}\nclass App extends Base implements IRun { void run() { helper(); } }\n"
+    )
+    dart_parsed = parser.parse_file("lib/app.dart", dart_source, now)
+    assert [sym.qualified_name for sym in dart_parsed.symbols] == ["Base", "App", "App.run"]
+    assert dart_parsed.symbols[2].body == "void run() { helper(); }"
+    assert "void run() { ... }" in dart_parsed.file_skeleton.skeleton_text
 
 
 @pytest.mark.parametrize(

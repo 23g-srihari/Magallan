@@ -43,20 +43,19 @@ def _format_case_summary(item: pytest.Item) -> tuple[str, str]:
     return looking_for, expected_text
 
 
-@pytest.hookimpl(hookwrapper=True)
+@pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(
     item: pytest.Item,
     call: pytest.CallInfo[Any],
-) -> Generator[None, pytest.TestReport, None]:
-    outcome = yield
-    report = outcome.get_result()
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report = yield
     if call.when != "call":
-        return
+        return report
 
     looking_for, expected_text = _format_case_summary(item)
     reporter = item.config.pluginmanager.get_plugin("terminalreporter")
     if reporter is None:
-        return
+        return report
 
     if report.passed:
         reporter.write_line(
@@ -68,3 +67,4 @@ def pytest_runtest_makereport(
             f"\n  [FALSE] {item.nodeid} | Looking for: {looking_for} | "
             f"Expected: {expected_text} | Why failed: {failure_line}"
         )
+    return report

@@ -26,11 +26,6 @@ models/
 *.onnx
 *.onnx.data
 
-# Markdown Docs & Local Architectural Guardrails
-*.md
-!README.md
-tests/test_architecture_rules.py
-
 # Python Virtual Environments & Caches
 .venv/
 venv/
@@ -60,3 +55,10 @@ desktop.ini
 *.log
 *.tmp
 *.bak
+
+# Local Docs & Files Excluded From Git
+LICENSE
+.gitattributes
+ROADMAP.md
+RULES.md
+WORKFLOW.md

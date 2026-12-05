@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from codepack.domain.contracts import (
     EdgeKind,
     FileSkeleton,
+    ParsedFile,
     SymbolChunk,
     SymbolKind,
     build_symbol_id,
@@ -29,7 +30,7 @@ from codepack.domain.parsing import (
     get_language_spec,
     supported_languages,
 )
-from codepack.ports import CodeParser, ParsedFile
+from codepack.ports import CodeParser
 
 
 class _StubParser:
@@ -70,13 +71,25 @@ def test_registry_covers_at_least_100_unique_languages() -> None:
 
 def test_registry_lookup_maps_are_collision_free_and_read_only() -> None:
     """Verify lookup maps cover all specs and block writes -> expect exact counts and TypeError."""
-    expected_ext_count = sum(
-        1 for spec in ALL_LANGUAGE_SPECS for ext in spec.extensions if ext.count(".") == 1
+    expected_ext_count = len(
+        {
+            ext.lower()
+            for spec in ALL_LANGUAGE_SPECS
+            for ext in spec.extensions
+            if ext.count(".") == 1
+        }
     )
-    expected_compound_count = sum(
-        1 for spec in ALL_LANGUAGE_SPECS for ext in spec.extensions if ext.count(".") > 1
+    expected_compound_count = len(
+        {
+            ext.lower()
+            for spec in ALL_LANGUAGE_SPECS
+            for ext in spec.extensions
+            if ext.count(".") > 1
+        }
     )
-    expected_filename_count = sum(len(spec.filenames) for spec in ALL_LANGUAGE_SPECS)
+    expected_filename_count = len(
+        {name.lower() for spec in ALL_LANGUAGE_SPECS for name in spec.filenames}
+    )
     expected_shebang_count = sum(len(spec.shebangs) for spec in ALL_LANGUAGE_SPECS)
 
     assert len(EXTENSION_TO_LANGUAGE) == expected_ext_count
@@ -191,15 +204,19 @@ def test_detect_language_for_extensions_and_cross_platform_paths(
         ("Makefile", "make"),
         ("build/GNUmakefile", "make"),
         ("CMakeLists.txt", "cmake"),
+        ("CMAKELISTS.TXT", "cmake"),
         ("Justfile", "just"),
         ("Gemfile", "ruby"),
+        ("gemfile", "ruby"),
         ("ci/Jenkinsfile", "groovy"),
+        ("ci/JENKINSFILE", "groovy"),
         ("services/auth/go.mod", "gomod"),
         ("apps/api/BUILD.bazel", "starlark"),
         ("meson.build", "meson"),
         ("home/.bashrc", "bash"),
         (".zshrc", "bash"),
         ("Dockerfile", "dockerfile"),
+        ("DOCKERFILE", "dockerfile"),
         ("docker\\Dockerfile.prod", "dockerfile"),
         ("Containerfile", "dockerfile"),
         ("Containerfile.alpine", "dockerfile"),

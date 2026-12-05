@@ -21,8 +21,14 @@ dev = [
     "ruff>=0.8.0",
 ]
 
+[project.scripts]
+codepack = "codepack.__main__:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+codepack = ["py.typed"]
 
 [tool.ruff]
 target-version = "py311"
@@ -40,6 +46,7 @@ select = [
     "B",
     "A",
     "C4",
+    "C90",
     "DTZ",
     "PIE",
     "PT",
@@ -54,6 +61,9 @@ ignore = [
     "PLR0913",
 ]
 
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["PLR2004"]
 
@@ -61,6 +71,7 @@ ignore = [
 python_version = "3.11"
 strict = true
 mypy_path = "src"
+explicit_package_bases = true
 files = ["src", "tests"]
 warn_unused_configs = true
 warn_redundant_casts = true

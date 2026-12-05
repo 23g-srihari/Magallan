@@ -1,6 +1,6 @@
-"""Abstract protocol interfaces decoupling core logic from external adapters."""
+"""Pure Protocol interfaces defining external CodePack system boundaries."""
 
-from codepack.ports.parsing import CodeParser, ParsedFile
+from codepack.ports.parsing import CodeParser
 from codepack.ports.tokens import TokenCounter
 
-__all__ = ["CodeParser", "ParsedFile", "TokenCounter"]
+__all__ = ["CodeParser", "TokenCounter"]

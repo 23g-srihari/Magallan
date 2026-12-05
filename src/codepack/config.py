@@ -1,10 +1,23 @@
 """Centralized configuration settings and domain boundary constants for CodePack."""
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
 from pathlib import PurePosixPath, PureWindowsPath
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from codepack.clock import utc_now
+from codepack.errors import (
+    CodePackError,
+    ConfigurationError,
+    EncodingError,
+    LimitExceededError,
+    McpToolError,
+    ModelUnavailableError,
+    ParsingError,
+    StorageError,
+    TokenizationError,
+    UnsupportedLanguageError,
+)
 
 DEFAULT_MAX_TOKENS = 3000
 MIN_PACK_TOKENS = 256
@@ -35,33 +48,59 @@ DEFAULT_RRF_K = 60
 DEFAULT_IVF_THRESHOLD_CHUNKS = 150_000
 MIN_IVF_THRESHOLD_CHUNKS = 1000
 DEFAULT_DB_RELATIVE_PATH = ".codepack/index.db"
+ASCII_PRINTABLE_MIN = 32
+ASCII_DEL_CODE = 127
 
-
-class CodePackError(Exception):
-    """Base error raised across CodePack subsystems."""
-
-
-class ConfigurationError(CodePackError):
-    """Raised when configuration values violate invariant boundaries."""
-
-
-class TokenizationError(CodePackError):
-    """Raised when a token encoder cannot be loaded or applied."""
-
-
-class ParsingError(CodePackError):
-    """Raised when a source file cannot be decoded, validated, or parsed."""
-
-
-def utc_now() -> datetime:
-    """Return the current timezone-aware UTC timestamp."""
-    return datetime.now(UTC)
+__all__ = [
+    "DEFAULT_BUSY_TIMEOUT_MS",
+    "DEFAULT_DB_RELATIVE_PATH",
+    "DEFAULT_DEBOUNCE_MS",
+    "DEFAULT_EMBEDDING_BATCH_SIZE",
+    "DEFAULT_EMBEDDING_DIM",
+    "DEFAULT_EMBEDDING_MODEL",
+    "DEFAULT_IVF_THRESHOLD_CHUNKS",
+    "DEFAULT_MAX_FILE_BYTES",
+    "DEFAULT_MAX_TOKENS",
+    "DEFAULT_ONNX_THREADS",
+    "DEFAULT_RERANKER_MODEL",
+    "DEFAULT_RERANK_MAX_TOKENS",
+    "DEFAULT_RERANK_TOP_K",
+    "DEFAULT_RRF_K",
+    "DEFAULT_SKELETON_MAX_TOKENS",
+    "DEFAULT_SYMBOL_MAX_TOKENS",
+    "DEFAULT_TOKEN_ENCODING",
+    "MAX_EMBEDDING_BATCH_SIZE",
+    "MAX_ONNX_THREADS",
+    "MAX_PACK_TOKENS",
+    "MAX_RERANK_TOP_K",
+    "MIN_BUSY_TIMEOUT_MS",
+    "MIN_DEBOUNCE_MS",
+    "MIN_FILE_BYTES",
+    "MIN_IVF_THRESHOLD_CHUNKS",
+    "MIN_PACK_TOKENS",
+    "MIN_RERANK_MAX_TOKENS",
+    "MIN_SKELETON_TOKENS",
+    "MIN_SYMBOL_MAX_TOKENS",
+    "CodePackError",
+    "CodePackSettings",
+    "ConfigurationError",
+    "EncodingError",
+    "LimitExceededError",
+    "McpToolError",
+    "ModelUnavailableError",
+    "ParsingError",
+    "StorageError",
+    "TokenizationError",
+    "UnsupportedLanguageError",
+    "load_settings",
+    "utc_now",
+]
 
 
 class CodePackSettings(BaseModel):
     """Immutable runtime settings governing indexing, retrieval, and token packing."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid", validate_assignment=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     db_relative_path: str = DEFAULT_DB_RELATIVE_PATH
     token_encoding: str = DEFAULT_TOKEN_ENCODING
@@ -131,7 +170,12 @@ class CodePackSettings(BaseModel):
 
     @field_validator("db_relative_path", "token_encoding", "embedding_model", "reranker_model")
     @classmethod
-    def _reject_blank_text(cls, candidate_text: str) -> str:
+    def _reject_blank_or_control_text(cls, candidate_text: str) -> str:
+        if any(
+            ord(char) < ASCII_PRINTABLE_MIN or ord(char) == ASCII_DEL_CODE
+            for char in candidate_text
+        ):
+            raise ValueError("Configuration string field must not contain control characters.")
         stripped_text = candidate_text.strip()
         if not stripped_text:
             raise ValueError("Configuration string field must not be blank.")
@@ -144,13 +188,24 @@ class CodePackSettings(BaseModel):
         posix_path = PurePosixPath(posix_candidate)
         windows_path = PureWindowsPath(candidate_path)
         if (
-            posix_path.is_absolute()
+            posix_candidate.endswith("/")
+            or posix_path.is_absolute()
             or windows_path.is_absolute()
             or ".." in posix_path.parts
             or ":" in candidate_path
+            or not posix_path.parts
+            or posix_path.name in {"", ".", ".."}
         ):
-            raise ValueError("db_relative_path must be a safe relative path inside the repository.")
+            raise ValueError("db_relative_path must be a safe relative file path.")
         return posix_path.as_posix()
+
+    @model_validator(mode="after")
+    def _validate_token_budget_hierarchy(self) -> "CodePackSettings":
+        if self.symbol_max_tokens > self.max_tokens:
+            raise ValueError("symbol_max_tokens must not exceed max_tokens.")
+        if self.skeleton_max_tokens > self.max_tokens:
+            raise ValueError("skeleton_max_tokens must not exceed max_tokens.")
+        return self
 
 
 def load_settings(overrides: Mapping[str, object] | None = None) -> CodePackSettings:

@@ -2,10 +2,16 @@
 
 from tree_sitter import Node, Tree
 
-from codepack.adapters.parsing.ast_helpers import find_body_node, unwrap_decorated_node
+from codepack.adapters.parsing.ast_helpers import (
+    classify_symbol_kind,
+    find_body_node,
+    unwrap_decorated_node,
+)
 from codepack.config import CodePackSettings
+from codepack.domain.contracts import SymbolKind
 from codepack.domain.parsing import (
     BodyCollapseSpan,
+    GrammarProfile,
     LanguageSpec,
     build_minified_shield_text,
     is_minified_source,
@@ -15,19 +21,20 @@ from codepack.ports import TokenCounter
 
 SKELETON_TRUNCATED_SUFFIX = "\n... (truncated)"
 WHITESPACE_BYTES = frozenset(b" \t\r\n")
+FUNCTION_COLLAPSE_KINDS = frozenset({SymbolKind.FUNCTION, SymbolKind.METHOD})
 
 
 def _build_body_collapse_span(
     body_node: Node,
     inner_node: Node,
     source_bytes: bytes,
-    profile_name: str,
+    profile: GrammarProfile,
 ) -> BodyCollapseSpan:
     body_start = body_node.start_byte
     body_end = body_node.end_byte
     if source_bytes[body_start : body_start + 1] == b"{":
         return BodyCollapseSpan(body_start, body_end, "{ ... }")
-    if profile_name == "python":
+    if profile.colon_indent_collapse:
         cursor = body_start
         while cursor > inner_node.start_byte and source_bytes[cursor - 1] in WHITESPACE_BYTES:
             cursor -= 1
@@ -52,8 +59,9 @@ def collect_collapse_spans(
             stack.extend(reversed(current.named_children))
             continue
         inner_node = unwrap_decorated_node(current)
+        node_kind = classify_symbol_kind(inner_node, spec.profile, False, source_bytes)
         if (
-            inner_node.type in spec.profile.function_nodes
+            node_kind in FUNCTION_COLLAPSE_KINDS
             and not current.has_error
             and not inner_node.has_error
         ):
@@ -65,12 +73,7 @@ def collect_collapse_spans(
                 and body_node.end_byte > body_node.start_byte
             ):
                 spans.append(
-                    _build_body_collapse_span(
-                        body_node,
-                        inner_node,
-                        source_bytes,
-                        spec.profile.profile_name,
-                    )
+                    _build_body_collapse_span(body_node, inner_node, source_bytes, spec.profile)
                 )
                 continue
         stack.extend(reversed(current.named_children))
@@ -81,19 +84,19 @@ def _cap_skeleton_tokens(
     skeleton_text: str,
     token_counter: TokenCounter,
     max_skeleton_tokens: int,
-) -> tuple[str, int]:
+) -> tuple[str, int, bool]:
     if not skeleton_text:
-        return "", 0
+        return "", 0, False
     measured_tokens = token_counter.count_tokens(skeleton_text)
     if measured_tokens <= max_skeleton_tokens:
-        return skeleton_text, measured_tokens
+        return skeleton_text, measured_tokens, False
     suffix_tokens = token_counter.count_tokens(SKELETON_TRUNCATED_SUFFIX)
     body_budget = max(0, max_skeleton_tokens - suffix_tokens)
     trimmed_body = token_counter.truncate_to_tokens(skeleton_text, body_budget).rstrip()
     capped_text = f"{trimmed_body}{SKELETON_TRUNCATED_SUFFIX}".strip()
     if token_counter.count_tokens(capped_text) > max_skeleton_tokens:
         capped_text = token_counter.truncate_to_tokens(capped_text, max_skeleton_tokens).rstrip()
-    return capped_text, token_counter.count_tokens(capped_text)
+    return capped_text, token_counter.count_tokens(capped_text), True
 
 
 def render_tree_skeleton(
@@ -102,17 +105,16 @@ def render_tree_skeleton(
     spec: LanguageSpec,
     settings: CodePackSettings,
     token_counter: TokenCounter,
-) -> tuple[str, int, int]:
-    """Render token-capped '...' skeleton text, token count, and line count."""
-    line_count = len(source_bytes.splitlines())
+) -> tuple[str, int, bool]:
+    """Render token-capped '...' skeleton text, token count, and truncation flag."""
     if not source_bytes or not source_bytes.strip():
-        return "", 0, line_count
+        return "", 0, False
     if is_minified_source(source_bytes):
-        raw_skeleton = build_minified_shield_text(source_bytes, line_count)
+        comment_prefix = spec.profile.comment_prefixes[0] if spec.profile.comment_prefixes else "//"
+        raw_skeleton = build_minified_shield_text(
+            source_bytes, len(source_bytes.splitlines()), comment_prefix=comment_prefix
+        )
     else:
         collapse_spans = collect_collapse_spans(tree, source_bytes, spec)
         raw_skeleton = render_collapsed_skeleton(source_bytes, collapse_spans)
-    capped_text, token_count = _cap_skeleton_tokens(
-        raw_skeleton, token_counter, settings.skeleton_max_tokens
-    )
-    return capped_text, token_count, line_count
+    return _cap_skeleton_tokens(raw_skeleton, token_counter, settings.skeleton_max_tokens)

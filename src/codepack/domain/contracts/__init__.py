@@ -3,8 +3,11 @@
 from codepack.domain.contracts.base import (
     CodePackContract,
     EdgeKind,
+    ResolutionStatus,
     SymbolKind,
+    canonical_repo_path,
     normalize_repo_path,
+    require_strict_int,
 )
 from codepack.domain.contracts.models import (
     DependencyEdge,
@@ -14,7 +17,9 @@ from codepack.domain.contracts.models import (
     SearchHit,
     SymbolChunk,
     build_symbol_id,
+    build_symbol_key,
 )
+from codepack.domain.contracts.parsing import ParsedFile, ParseDiagnostics
 
 __all__ = [
     "CodePackContract",
@@ -23,9 +28,15 @@ __all__ = [
     "FileSkeleton",
     "IndexHealth",
     "PackedContext",
+    "ParseDiagnostics",
+    "ParsedFile",
+    "ResolutionStatus",
     "SearchHit",
     "SymbolChunk",
     "SymbolKind",
     "build_symbol_id",
+    "build_symbol_key",
+    "canonical_repo_path",
     "normalize_repo_path",
+    "require_strict_int",
 ]

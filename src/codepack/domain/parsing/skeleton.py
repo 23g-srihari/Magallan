@@ -97,11 +97,18 @@ def render_collapsed_skeleton(
     return _compact_blank_runs(stitched)
 
 
-def build_minified_shield_text(source_bytes: bytes, line_count: int) -> str:
-    """Build a safe, compact skeleton summary for minified or single-line bundle files."""
+def build_minified_shield_text(
+    source_bytes: bytes,
+    line_count: int,
+    comment_prefix: str = "//",
+) -> str:
+    """Build a safe, language-appropriate summary for minified or single-line bundles."""
     cleaned = source_bytes.removeprefix(UTF8_BOM_BYTES)
     preview = cleaned[:MINIFIED_PREVIEW_CHARS].decode("utf-8", errors="replace").strip()
-    header = f"// [CodePack minified-file shield] {len(cleaned)} bytes across {line_count} lines."
+    prefix = comment_prefix.strip() or "//"
+    header = (
+        f"{prefix} [CodePack minified-file shield] {len(cleaned)} bytes across {line_count} lines."
+    )
     if not preview:
         return header
     return f"{header}\n{preview} ..."

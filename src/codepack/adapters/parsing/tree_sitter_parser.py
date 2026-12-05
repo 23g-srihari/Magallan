@@ -1,65 +1,83 @@
 """Universal deterministic tree-sitter CodeParser adapter."""
 
-from dataclasses import dataclass
+import threading
 from datetime import datetime
-from functools import cache
+from importlib.metadata import PackageNotFoundError, version
 
 from tree_sitter import Node, Parser, Tree
 from tree_sitter_language_pack import get_parser
 
 from codepack.adapters.parsing.ast_helpers import (
-    ROW_TO_LINE_OFFSET,
     classify_symbol_kind,
-    collect_inner_blocks,
-    extract_docstring,
+    extract_receiver_scope,
     extract_symbol_name,
+    extract_transparent_scope,
     find_body_node,
-    slice_utf8,
     unwrap_decorated_node,
 )
+from codepack.adapters.parsing.dependency_extractor import extract_dependency_edges
+from codepack.adapters.parsing.encoding import DecodedPayload, decode_source_payload
 from codepack.adapters.parsing.skeleton_builder import render_tree_skeleton
-from codepack.config import CodePackSettings, ParsingError, load_settings
+from codepack.adapters.parsing.symbol_chunker import (
+    FUNCTION_BODY_SCOPE_KINDS,
+    SymbolBuildRequest,
+    build_chunks_for_symbol,
+)
+from codepack.config import (
+    CodePackSettings,
+    LimitExceededError,
+    ParsingError,
+    UnsupportedLanguageError,
+    load_settings,
+)
 from codepack.domain.contracts import (
     FileSkeleton,
+    ParsedFile,
+    ParseDiagnostics,
     SymbolChunk,
     SymbolKind,
-    build_symbol_id,
     normalize_repo_path,
 )
-from codepack.domain.parsing import (
-    LanguageSpec,
-    detect_language_spec,
-    extract_symbol_signature,
-    group_ast_subblocks,
-    supported_languages,
-)
-from codepack.domain.tokenization import FastTokenEstimator, compute_file_hash, compute_symbol_hash
-from codepack.ports import ParsedFile, TokenCounter
+from codepack.domain.parsing import LanguageSpec, detect_language_spec
+from codepack.domain.parsing import supported_languages as registry_supported_languages
+from codepack.domain.tokenization import FastTokenEstimator, compute_file_hash
+from codepack.ports import TokenCounter
 
-HEAD_SAMPLE_BYTES = 512
-MIN_SUBBLOCK_COUNT = 2
+HEAD_SAMPLE_BYTES = 2048
 MAX_SYMBOLS_PER_FILE = 2000
+CLASS_METHOD_CONTAINER_KINDS = frozenset(
+    {SymbolKind.CLASS, SymbolKind.STRUCT, SymbolKind.INTERFACE, SymbolKind.ENUM}
+)
+_THREAD_LOCAL_PARSERS = threading.local()
 
 
-@dataclass(frozen=True, slots=True)
-class _SymbolBuildRequest:
-    outer_node: Node
-    body_node: Node | None
-    source_bytes: bytes
-    spec: LanguageSpec
-    file_path: str
-    kind: SymbolKind
-    symbol_name: str
-    qualified_name: str
-    occurrence: int
-
-
-@cache
-def _load_cached_parser(grammar_name: str) -> Parser:
+def _resolve_grammar_pack_version() -> str:
     try:
-        return get_parser(grammar_name)
+        return version("tree-sitter-language-pack")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+GRAMMAR_PACK_VERSION = _resolve_grammar_pack_version()
+
+
+def _get_thread_parser(grammar_name: str) -> Parser:
+    pool: dict[str, Parser] | None = getattr(_THREAD_LOCAL_PARSERS, "parsers", None)
+    if pool is None:
+        pool = {}
+        _THREAD_LOCAL_PARSERS.parsers = pool
+    parser = pool.get(grammar_name)
+    if parser is not None:
+        return parser
+    try:
+        loaded = get_parser(grammar_name)
     except Exception as exc:
-        raise ParsingError(f"Failed to load tree-sitter grammar {grammar_name!r}: {exc}") from exc
+        raise ParsingError(
+            f"Failed to load tree-sitter grammar {grammar_name!r}: {exc}",
+            context={"grammar_name": grammar_name},
+        ) from exc
+    pool[grammar_name] = loaded
+    return loaded
 
 
 def _count_syntax_errors(root_node: Node) -> int:
@@ -71,13 +89,98 @@ def _count_syntax_errors(root_node: Node) -> int:
         current = stack.pop()
         if current.type == "ERROR" or current.is_missing:
             error_count += 1
-        elif current.has_error:
+        if current.has_error:
             stack.extend(reversed(current.children))
-    return max(1, error_count)
+    return error_count if error_count > 0 else 1
+
+
+def _collect_partial_reasons(
+    error_count: int,
+    symbols_truncated: bool,
+    edges_truncated: bool,
+    skeleton_truncated: bool,
+    encoding_fallback: bool,
+) -> tuple[str, ...]:
+    flags = (
+        ("syntax_errors", error_count > 0),
+        ("symbols_truncated", symbols_truncated),
+        ("edges_truncated", edges_truncated),
+        ("skeleton_truncated", skeleton_truncated),
+        ("encoding_fallback", encoding_fallback),
+    )
+    return tuple(label for label, is_active in flags if is_active)
+
+
+def _append_symbol_parts(extracted: list[SymbolChunk], emitted_parts: list[SymbolChunk]) -> bool:
+    remaining = MAX_SYMBOLS_PER_FILE - len(extracted)
+    if len(emitted_parts) > remaining:
+        extracted.extend(emitted_parts[:remaining])
+        return True
+    extracted.extend(emitted_parts)
+    return False
+
+
+def _push_scoped_children(
+    stack: list[tuple[Node, tuple[str, ...], bool]],
+    children: tuple[Node, ...] | list[Node],
+    scope_path: tuple[str, ...],
+    in_class_scope: bool,
+) -> None:
+    stack.extend((child, scope_path, in_class_scope) for child in reversed(children))
+
+
+def _next_scope_nodes(
+    inner_node: Node, body_node: Node | None, kind: SymbolKind
+) -> tuple[Node, ...]:
+    if kind in FUNCTION_BODY_SCOPE_KINDS:
+        return tuple(body_node.named_children) if body_node is not None else ()
+    return tuple(inner_node.named_children)
+
+
+def _resolve_qualified_scope(
+    inner_node: Node,
+    source_bytes: bytes,
+    scope_path: tuple[str, ...],
+    symbol_name: str,
+    occurrences: dict[str, int],
+) -> tuple[tuple[str, ...], str, int]:
+    receiver_scope = extract_receiver_scope(inner_node, source_bytes)
+    effective_scope = (*scope_path, receiver_scope) if receiver_scope else scope_path
+    qualified_name = ".".join((*effective_scope, symbol_name)) if effective_scope else symbol_name
+    occurrence = occurrences.get(qualified_name, 0) + 1
+    occurrences[qualified_name] = occurrence
+    return effective_scope, qualified_name, occurrence
+
+
+def _prepare_parse_target(
+    file_path: str, source_bytes: bytes, max_file_bytes: int
+) -> tuple[str, DecodedPayload, LanguageSpec]:
+    try:
+        normalized_path = normalize_repo_path(file_path)
+    except ValueError as exc:
+        raise ParsingError(
+            f"Invalid repository file path {file_path!r}: {exc}",
+            code="invalid_path",
+            context={"file_path": str(file_path)},
+        ) from exc
+    if len(source_bytes) > max_file_bytes:
+        raise LimitExceededError(
+            f"File {normalized_path!r} exceeds max_file_bytes ({len(source_bytes)}).",
+            context={"file_path": normalized_path, "byte_length": len(source_bytes)},
+        )
+    decoded = decode_source_payload(source_bytes, normalized_path)
+    head_text = decoded.utf8_bytes[:HEAD_SAMPLE_BYTES].decode("utf-8", errors="ignore")
+    spec = detect_language_spec(normalized_path, head_text=head_text)
+    if spec is None:
+        raise UnsupportedLanguageError(
+            f"Unsupported or excluded file language for {normalized_path!r}.",
+            context={"file_path": normalized_path},
+        )
+    return normalized_path, decoded, spec
 
 
 class TreeSitterCodeParser:
-    """Universal deterministic CodeParser backed by lazy-loaded tree-sitter grammars."""
+    """Thread-safe universal CodeParser backed by per-thread tree-sitter grammars."""
 
     def __init__(
         self,
@@ -89,7 +192,7 @@ class TreeSitterCodeParser:
 
     def supported_languages(self) -> frozenset[str]:
         """Return all canonical language keys supported by CodePack."""
-        return supported_languages()
+        return registry_supported_languages()
 
     def parse_file(
         self,
@@ -97,24 +200,27 @@ class TreeSitterCodeParser:
         source_bytes: bytes,
         indexed_at: datetime,
     ) -> ParsedFile:
-        """Parse source bytes into immutable AST symbols, '...' skeleton, and diagnostics."""
-        normalized_path = normalize_repo_path(file_path)
-        if len(source_bytes) > self._settings.max_file_bytes:
-            raise ParsingError(
-                f"File {normalized_path!r} exceeds max_file_bytes ({len(source_bytes)})."
+        """Parse source bytes into immutable AST symbols, '...' skeleton, and edges."""
+        normalized_path, decoded, spec = _prepare_parse_target(
+            file_path, source_bytes, self._settings.max_file_bytes
+        )
+        try:
+            tree = _get_thread_parser(spec.grammar_name).parse(decoded.utf8_bytes)
+            symbols, symbols_truncated = self._extract_symbols(
+                tree, normalized_path, spec, decoded.utf8_bytes
             )
-        if b"\x00" in source_bytes:
-            raise ParsingError(f"Binary NUL byte detected in source file {normalized_path!r}.")
-        head_text = source_bytes[:HEAD_SAMPLE_BYTES].decode("utf-8", errors="ignore")
-        spec = detect_language_spec(normalized_path, head_text=head_text)
-        if spec is None:
-            raise ParsingError(f"Unsupported or excluded file language for {normalized_path!r}.")
-        parser = _load_cached_parser(spec.grammar_name)
-        tree = parser.parse(source_bytes)
-        symbols = self._extract_symbols(tree, normalized_path, spec, source_bytes)
+            edges, edges_truncated = extract_dependency_edges(
+                tree, normalized_path, spec, decoded.utf8_bytes
+            )
+        except RecursionError as exc:
+            raise ParsingError(
+                f"AST traversal exceeded depth limit for {normalized_path!r}.",
+                code="recursion_limit",
+                context={"file_path": normalized_path},
+            ) from exc
         error_count = _count_syntax_errors(tree.root_node)
-        skeleton_text, token_count, line_count = render_tree_skeleton(
-            tree, source_bytes, spec, self._settings, self._token_counter
+        skeleton_text, token_count, skeleton_truncated = render_tree_skeleton(
+            tree, decoded.utf8_bytes, spec, self._settings, self._token_counter
         )
         skeleton = FileSkeleton(
             file_path=normalized_path,
@@ -122,15 +228,33 @@ class TreeSitterCodeParser:
             file_hash=compute_file_hash(source_bytes),
             skeleton_text=skeleton_text,
             token_count=token_count,
-            line_count=line_count,
+            line_count=decoded.line_count,
             indexed_at=indexed_at,
+        )
+        reasons = _collect_partial_reasons(
+            error_count,
+            symbols_truncated,
+            edges_truncated,
+            skeleton_truncated,
+            decoded.encoding_fallback,
+        )
+        diagnostics = ParseDiagnostics(
+            parse_errors=error_count,
+            symbols_truncated=symbols_truncated,
+            edges_truncated=edges_truncated,
+            skeleton_truncated=skeleton_truncated,
+            encoding_used=decoded.encoding_used,
+            encoding_fallback=decoded.encoding_fallback,
+            grammar_name=spec.grammar_name,
+            grammar_version=GRAMMAR_PACK_VERSION,
+            profile_name=spec.language,
+            partial_reasons=reasons,
         )
         return ParsedFile(
             file_skeleton=skeleton,
             symbols=tuple(symbols),
-            edges=(),
-            parse_errors=error_count,
-            is_partial=error_count > 0,
+            edges=edges,
+            diagnostics=diagnostics,
         )
 
     def _extract_symbols(
@@ -139,31 +263,39 @@ class TreeSitterCodeParser:
         file_path: str,
         spec: LanguageSpec,
         source_bytes: bytes,
-    ) -> list[SymbolChunk]:
+    ) -> tuple[list[SymbolChunk], bool]:
         extracted: list[SymbolChunk] = []
         occurrences: dict[str, int] = {}
-        stack: list[tuple[Node, tuple[str, ...]]] = [(tree.root_node, ())]
-        while stack and len(extracted) < MAX_SYMBOLS_PER_FILE:
-            outer_node, scope_path = stack.pop()
+        stack: list[tuple[Node, tuple[str, ...], bool]] = [(tree.root_node, (), False)]
+        while stack:
+            outer_node, scope_path, in_class_scope = stack.pop()
             if outer_node is tree.root_node:
-                stack.extend((child, scope_path) for child in reversed(outer_node.named_children))
+                _push_scoped_children(stack, outer_node.named_children, scope_path, in_class_scope)
                 continue
             inner_node = unwrap_decorated_node(outer_node)
-            kind = classify_symbol_kind(inner_node, spec.profile, scope_path)
+            if inner_node.type in spec.profile.transparent_scope_nodes:
+                scope_label = extract_transparent_scope(inner_node, spec.profile, source_bytes)
+                next_scope = (*scope_path, scope_label) if scope_label else scope_path
+                _push_scoped_children(stack, inner_node.named_children, next_scope, True)
+                continue
+            kind = classify_symbol_kind(
+                inner_node, spec.profile, in_class_scope, source_bytes, len(scope_path)
+            )
             symbol_name = (
-                extract_symbol_name(inner_node, source_bytes, spec.profile)
-                if kind is not None
-                else ""
+                extract_symbol_name(inner_node, source_bytes, spec.profile) if kind else ""
             )
             if kind is None or not symbol_name:
-                stack.extend((child, scope_path) for child in reversed(outer_node.named_children))
+                _push_scoped_children(stack, outer_node.named_children, scope_path, in_class_scope)
                 continue
-            qualified_name = ".".join((*scope_path, symbol_name)) if scope_path else symbol_name
-            occurrence = occurrences.get(qualified_name, 0) + 1
-            occurrences[qualified_name] = occurrence
-            request = _SymbolBuildRequest(
+            if len(extracted) >= MAX_SYMBOLS_PER_FILE:
+                return extracted, True
+            effective_scope, qualified_name, occurrence = _resolve_qualified_scope(
+                inner_node, source_bytes, scope_path, symbol_name, occurrences
+            )
+            body_node = find_body_node(inner_node, spec.profile)
+            request = SymbolBuildRequest(
                 outer_node=outer_node,
-                body_node=find_body_node(inner_node, spec.profile),
+                body_node=body_node,
                 source_bytes=source_bytes,
                 spec=spec,
                 file_path=file_path,
@@ -172,102 +304,16 @@ class TreeSitterCodeParser:
                 qualified_name=qualified_name,
                 occurrence=occurrence,
             )
-            emitted_parts, was_split = self._build_chunks_for_symbol(request)
-            extracted.extend(emitted_parts)
-            if not was_split:
-                child_scope = (*scope_path, symbol_name)
-                stack.extend((child, child_scope) for child in reversed(inner_node.named_children))
-        return extracted
-
-    def _build_chunks_for_symbol(
-        self,
-        request: _SymbolBuildRequest,
-    ) -> tuple[list[SymbolChunk], bool]:
-        outer_node = request.outer_node
-        body_node = request.body_node
-        full_text = slice_utf8(request.source_bytes, outer_node.start_byte, outer_node.end_byte)
-        if not full_text.strip():
-            return [], False
-        body_char_offset = (
-            len(slice_utf8(request.source_bytes, outer_node.start_byte, body_node.start_byte))
-            if body_node is not None and body_node.start_byte > outer_node.start_byte
-            else None
-        )
-        signature = extract_symbol_signature(full_text, body_char_offset) or request.symbol_name
-        docstring = extract_docstring(
-            outer_node, body_node, request.source_bytes, request.spec.profile
-        )
-        total_tokens = self._token_counter.count_tokens(full_text)
-        if (
-            request.kind in {SymbolKind.FUNCTION, SymbolKind.METHOD}
-            and total_tokens > self._settings.symbol_max_tokens
-            and body_node is not None
-        ):
-            sub_chunks = self._split_giant_function(request, signature, docstring)
-            if len(sub_chunks) >= MIN_SUBBLOCK_COUNT:
-                return sub_chunks, True
-        start_line = outer_node.start_point.row + ROW_TO_LINE_OFFSET
-        end_line = max(start_line, outer_node.end_point.row + ROW_TO_LINE_OFFSET)
-        chunk = SymbolChunk(
-            symbol_id=build_symbol_id(
-                request.file_path, request.qualified_name, request.occurrence
-            ),
-            file_path=request.file_path,
-            language=request.spec.language,
-            kind=request.kind,
-            name=request.symbol_name,
-            qualified_name=request.qualified_name,
-            signature=signature,
-            docstring=docstring,
-            body=full_text,
-            start_line=start_line,
-            end_line=end_line,
-            content_hash=compute_symbol_hash(request.qualified_name, signature, full_text),
-            token_count=total_tokens,
-        )
-        return [chunk], False
-
-    def _split_giant_function(
-        self,
-        request: _SymbolBuildRequest,
-        signature: str,
-        docstring: str,
-    ) -> list[SymbolChunk]:
-        if request.body_node is None:
-            return []
-        block_spans = collect_inner_blocks(
-            request.body_node,
-            request.source_bytes,
-            self._token_counter,
-            self._settings.symbol_max_tokens,
-        )
-        windows = group_ast_subblocks(block_spans, self._settings.symbol_max_tokens)
-        if len(windows) < MIN_SUBBLOCK_COUNT:
-            return []
-        parent_id = build_symbol_id(request.file_path, request.qualified_name, request.occurrence)
-        chunks: list[SymbolChunk] = []
-        for part_index, (start_b, end_b, start_line, end_line) in enumerate(windows, start=1):
-            snippet = slice_utf8(request.source_bytes, start_b, end_b).strip()
-            if not snippet:
-                continue
-            part_body = f"{signature}\n...\n{snippet}"
-            part_qname = f"{request.qualified_name}#part_{part_index}"
-            chunks.append(
-                SymbolChunk(
-                    symbol_id=build_symbol_id(request.file_path, part_qname, request.occurrence),
-                    file_path=request.file_path,
-                    language=request.spec.language,
-                    kind=request.kind,
-                    name=request.symbol_name,
-                    qualified_name=part_qname,
-                    signature=signature,
-                    docstring=docstring,
-                    body=part_body,
-                    start_line=start_line,
-                    end_line=end_line,
-                    content_hash=compute_symbol_hash(part_qname, signature, part_body),
-                    token_count=self._token_counter.count_tokens(part_body),
-                    parent_symbol_id=parent_id,
-                )
+            emitted_parts, was_split = build_chunks_for_symbol(
+                request, self._settings, self._token_counter
             )
-        return chunks
+            if _append_symbol_parts(extracted, emitted_parts):
+                return extracted, True
+            if not was_split:
+                _push_scoped_children(
+                    stack,
+                    _next_scope_nodes(inner_node, body_node, kind),
+                    (*effective_scope, symbol_name),
+                    kind in CLASS_METHOD_CONTAINER_KINDS,
+                )
+        return extracted, False

@@ -3,6 +3,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from codepack.domain.contracts import require_strict_int
+
 MIN_DOCSTRING_CHARS = 2
 TRIPLE_QUOTE_LEN = 3
 CLOSING_COMMENT_MARKERS = ("-->", "*)", "*/")
@@ -25,8 +27,7 @@ def group_ast_subblocks(
     max_tokens: int,
 ) -> list[tuple[int, int, int, int]]:
     """Group consecutive AST block spans into bounded windows without slicing statements."""
-    if isinstance(max_tokens, bool) or max_tokens <= 0:
-        raise ValueError("max_tokens must be a positive integer.")
+    budget = require_strict_int(max_tokens, "max_tokens", minimum=1)
     if not block_spans:
         return []
     windows: list[tuple[int, int, int, int]] = []
@@ -36,7 +37,7 @@ def group_ast_subblocks(
     win_end_line = block_spans[0].end_line
     win_tokens = block_spans[0].token_count
     for span in block_spans[1:]:
-        if win_tokens + span.token_count <= max_tokens:
+        if win_tokens + span.token_count <= budget:
             win_end_byte = max(win_end_byte, span.end_byte)
             win_end_line = max(win_end_line, span.end_line)
             win_tokens += span.token_count

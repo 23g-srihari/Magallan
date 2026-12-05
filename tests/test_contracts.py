@@ -89,6 +89,8 @@ def test_normalize_repo_path_accepts_valid_relative_paths(
         ".",
         "./",
         "./.",
+        "src/",
+        "src\\",
         "/etc/passwd",
         "//server/share/file.py",
         "\\Windows\\System32\\file.py",
@@ -124,7 +126,7 @@ def test_symbol_chunk_normalizes_language_hash_and_forbids_mutation() -> None:
         chunk.token_count = 99
     with pytest.raises(ValidationError):
         SymbolChunk(
-            symbol_id="id",
+            symbol_id="a.py::fn",
             file_path="a.py",
             language="python",
             kind=SymbolKind.FUNCTION,

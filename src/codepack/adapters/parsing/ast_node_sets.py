@@ -1,0 +1,110 @@
+"""Canonical AST node-type sets for universal tree-sitter symbol classification and naming."""
+
+MODULE_CONTAINER_TYPES = frozenset(
+    {
+        "module",
+        "mod_item",
+        "namespace",
+        "namespace_definition",
+        "namespace_declaration",
+        "namespace_statement",
+        "named_module",
+        "package",
+        "package_declaration",
+        "package_statement",
+        "package_body",
+        "unit",
+    }
+)
+IDENTIFIER_NODE_TYPES = frozenset(
+    {
+        "identifier",
+        "type_identifier",
+        "field_identifier",
+        "property_identifier",
+        "constant",
+        "word",
+        "simple_identifier",
+        "simple_name",
+        "name",
+        "ident",
+        "symbol",
+        "sym_lit",
+        "atom",
+        "module_name",
+        "long_identifier",
+        "value_name",
+        "type_constructor",
+        "qualified_identifier",
+        "scoped_identifier",
+        "table_name",
+        "object_reference",
+        "bare_key",
+        "text",
+        "inline",
+        "var",
+        "namespace",
+        "message_name",
+        "service_name",
+        "rpc_name",
+        "enum_identifier",
+        "global_var",
+        "function_name",
+        "selectors",
+    }
+)
+NESTED_NAME_WRAPPERS = frozenset(
+    {
+        "defun_header",
+        "function_clause",
+        "function_specification",
+        "function_signature",
+        "function_declaration_left",
+        "let_binding",
+        "module_binding",
+        "type_binding",
+        "anon_type_defn",
+        "type_name",
+        "type_head",
+        "symbol",
+        "module_statement",
+        "function_statement",
+        "rule_head",
+        "section_name",
+        "ref",
+        "signature",
+        "call_expression",
+        "module_header",
+        "moduleName",
+        "function_header",
+        "maybe_typed_name",
+        "function_body_declaration",
+        "function_identifier",
+    }
+)
+DECLARATOR_WRAPPER_TYPES = frozenset(
+    {
+        "function_declarator",
+        "pointer_declarator",
+        "reference_declarator",
+        "parenthesized_declarator",
+        "array_declarator",
+        "attributed_declarator",
+    }
+)
+PARENT_ASSIGNMENT_TYPES = frozenset(
+    {
+        "variable_declarator",
+        "variable_declaration",
+        "cvar_def",
+        "pair",
+        "assignment_expression",
+        "public_field_definition",
+        "field_definition",
+        "property_definition",
+    }
+)
+NON_NAME_FIELD_NAMES = frozenset(
+    {"parameter", "parameters", "result", "return_type", "returns", "receiver"}
+)
+BODY_WRAPPER_TYPES = frozenset({"procedure", "module_field_func", "function_clause", "let_binding"})
