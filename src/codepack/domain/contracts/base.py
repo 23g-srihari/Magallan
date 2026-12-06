@@ -57,6 +57,18 @@ class ResolutionStatus(StrEnum):
     UNRESOLVED = "unresolved"
 
 
+class IndexStatusReason(StrEnum):
+    """Explicit reason code reporting index health state or self-healing rebuilds."""
+
+    MISSING = "missing"
+    HEALTHY = "healthy"
+    CREATED_FRESH = "created_fresh"
+    CORRUPT_DB = "corrupt_db"
+    SCHEMA_MISMATCH = "schema_mismatch"
+    RECOVERED_CORRUPT_DB = "recovered_corrupt_db"
+    REBUILT_SCHEMA_MISMATCH = "rebuilt_schema_mismatch"
+
+
 class CodePackContract(BaseModel):
     """Immutable base contract forbidding mutation and undeclared fields."""
 

@@ -3,6 +3,7 @@
 from codepack.domain.contracts.base import (
     CodePackContract,
     EdgeKind,
+    IndexStatusReason,
     ResolutionStatus,
     SymbolKind,
     canonical_repo_path,
@@ -27,6 +28,7 @@ __all__ = [
     "EdgeKind",
     "FileSkeleton",
     "IndexHealth",
+    "IndexStatusReason",
     "PackedContext",
     "ParseDiagnostics",
     "ParsedFile",

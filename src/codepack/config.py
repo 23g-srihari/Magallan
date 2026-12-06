@@ -31,6 +31,11 @@ DEFAULT_SKELETON_MAX_TOKENS = 1500
 MIN_SKELETON_TOKENS = 128
 DEFAULT_BUSY_TIMEOUT_MS = 5000
 MIN_BUSY_TIMEOUT_MS = 100
+DEFAULT_SQLITE_CACHE_KIB = 16_384
+MIN_SQLITE_CACHE_KIB = 512
+MAX_SQLITE_CACHE_KIB = 262_144
+DEFAULT_SQLITE_MMAP_BYTES = 67_108_864
+MAX_SQLITE_MMAP_BYTES = 536_870_912
 DEFAULT_DEBOUNCE_MS = 250
 MIN_DEBOUNCE_MS = 20
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
@@ -67,12 +72,16 @@ __all__ = [
     "DEFAULT_RERANK_TOP_K",
     "DEFAULT_RRF_K",
     "DEFAULT_SKELETON_MAX_TOKENS",
+    "DEFAULT_SQLITE_CACHE_KIB",
+    "DEFAULT_SQLITE_MMAP_BYTES",
     "DEFAULT_SYMBOL_MAX_TOKENS",
     "DEFAULT_TOKEN_ENCODING",
     "MAX_EMBEDDING_BATCH_SIZE",
     "MAX_ONNX_THREADS",
     "MAX_PACK_TOKENS",
     "MAX_RERANK_TOP_K",
+    "MAX_SQLITE_CACHE_KIB",
+    "MAX_SQLITE_MMAP_BYTES",
     "MIN_BUSY_TIMEOUT_MS",
     "MIN_DEBOUNCE_MS",
     "MIN_FILE_BYTES",
@@ -80,6 +89,7 @@ __all__ = [
     "MIN_PACK_TOKENS",
     "MIN_RERANK_MAX_TOKENS",
     "MIN_SKELETON_TOKENS",
+    "MIN_SQLITE_CACHE_KIB",
     "MIN_SYMBOL_MAX_TOKENS",
     "CodePackError",
     "CodePackSettings",
@@ -129,6 +139,18 @@ class CodePackSettings(BaseModel):
         default=DEFAULT_BUSY_TIMEOUT_MS,
         strict=True,
         ge=MIN_BUSY_TIMEOUT_MS,
+    )
+    sqlite_cache_kib: int = Field(
+        default=DEFAULT_SQLITE_CACHE_KIB,
+        strict=True,
+        ge=MIN_SQLITE_CACHE_KIB,
+        le=MAX_SQLITE_CACHE_KIB,
+    )
+    sqlite_mmap_bytes: int = Field(
+        default=DEFAULT_SQLITE_MMAP_BYTES,
+        strict=True,
+        ge=0,
+        le=MAX_SQLITE_MMAP_BYTES,
     )
     debounce_ms: int = Field(
         default=DEFAULT_DEBOUNCE_MS,

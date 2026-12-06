@@ -8,6 +8,7 @@ from pydantic import Field, field_validator, model_validator
 from codepack.domain.contracts.base import (
     CodePackContract,
     EdgeKind,
+    IndexStatusReason,
     ResolutionStatus,
     SymbolKind,
     normalize_repo_path,
@@ -275,6 +276,7 @@ class IndexHealth(CodePackContract):
     total_symbols: int = Field(strict=True, ge=0)
     embedded_symbols: int = Field(strict=True, ge=0)
     last_synced_at: datetime | None = None
+    status_reason: IndexStatusReason | None = None
 
     @field_validator("last_synced_at")
     @classmethod
