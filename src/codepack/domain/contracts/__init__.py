@@ -13,6 +13,7 @@ from codepack.domain.contracts.base import (
 from codepack.domain.contracts.models import (
     DependencyEdge,
     FileSkeleton,
+    FileSyncResult,
     IndexHealth,
     PackedContext,
     SearchHit,
@@ -27,6 +28,7 @@ __all__ = [
     "DependencyEdge",
     "EdgeKind",
     "FileSkeleton",
+    "FileSyncResult",
     "IndexHealth",
     "IndexStatusReason",
     "PackedContext",

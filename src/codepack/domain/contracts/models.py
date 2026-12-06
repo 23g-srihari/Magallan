@@ -292,3 +292,20 @@ class IndexHealth(CodePackContract):
         if self.embedded_symbols > self.total_symbols:
             raise ValueError("embedded_symbols must not exceed total_symbols.")
         return self
+
+
+class FileSyncResult(CodePackContract):
+    """Summary of line-shift diff actions and embedding work after syncing one file."""
+
+    file_path: str
+    was_unchanged: bool
+    unchanged_count: int = Field(strict=True, ge=0)
+    shifted_count: int = Field(strict=True, ge=0)
+    upserted_count: int = Field(strict=True, ge=0)
+    deleted_count: int = Field(strict=True, ge=0)
+    embedding_queue_ids: tuple[str, ...] = ()
+
+    @field_validator("file_path")
+    @classmethod
+    def _validate_file_path(cls, candidate_path: str) -> str:
+        return normalize_repo_path(candidate_path)
