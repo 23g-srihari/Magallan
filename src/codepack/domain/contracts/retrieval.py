@@ -1,4 +1,4 @@
-"""Immutable lexical search, exact code-location, and quantized vector contracts."""
+"""Immutable lexical search, exact code-location, rerank, and quantized vector contracts."""
 
 import math
 
@@ -139,3 +139,42 @@ class VectorSearchHit(CodePackContract):
         if score < -1.0 or score > 1.0:
             raise ValueError("cosine_similarity must fall within [-1.0, 1.0].")
         return score
+
+
+class RerankCandidate(CodePackContract):
+    """Immutable candidate passage queued for cross-encoder relevance scoring."""
+
+    candidate_id: str
+    text: str
+
+    @field_validator("candidate_id")
+    @classmethod
+    def _validate_candidate_id(cls, candidate_id: str) -> str:
+        return require_non_blank(candidate_id, "candidate_id")
+
+    @field_validator("text")
+    @classmethod
+    def _validate_text(cls, candidate_text: str) -> str:
+        if not isinstance(candidate_text, str):
+            raise TypeError("text must be a str.")
+        if not candidate_text.strip():
+            raise ValueError("text must not be blank.")
+        return candidate_text
+
+
+class RerankResult(CodePackContract):
+    """Validated cross-encoder rerank output binding a candidate_id to score and 1-based rank."""
+
+    candidate_id: str
+    rerank_score: float
+    rank: int = Field(strict=True, ge=1)
+
+    @field_validator("candidate_id")
+    @classmethod
+    def _validate_candidate_id(cls, candidate_id: str) -> str:
+        return require_non_blank(candidate_id, "candidate_id")
+
+    @field_validator("rerank_score", mode="before")
+    @classmethod
+    def _validate_rerank_score(cls, candidate_score: object) -> float:
+        return require_finite_score(candidate_score)

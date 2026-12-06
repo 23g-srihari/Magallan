@@ -52,6 +52,8 @@ DEFAULT_RERANK_TOP_K = 20
 MAX_RERANK_TOP_K = 100
 DEFAULT_RERANK_MAX_TOKENS = 256
 MIN_RERANK_MAX_TOKENS = 16
+DEFAULT_RERANK_MAX_CHARS = 2000
+MIN_RERANK_MAX_CHARS = 64
 DEFAULT_RRF_K = 60
 DEFAULT_VECTOR_OVERSAMPLE_FACTOR = 8
 MIN_VECTOR_OVERSAMPLE_FACTOR = 1
@@ -77,6 +79,7 @@ __all__ = [
     "DEFAULT_MAX_TOKENS",
     "DEFAULT_ONNX_THREADS",
     "DEFAULT_RERANKER_MODEL",
+    "DEFAULT_RERANK_MAX_CHARS",
     "DEFAULT_RERANK_MAX_TOKENS",
     "DEFAULT_RERANK_TOP_K",
     "DEFAULT_RRF_K",
@@ -100,6 +103,7 @@ __all__ = [
     "MIN_FILE_BYTES",
     "MIN_IVF_THRESHOLD_CHUNKS",
     "MIN_PACK_TOKENS",
+    "MIN_RERANK_MAX_CHARS",
     "MIN_RERANK_MAX_TOKENS",
     "MIN_SKELETON_TOKENS",
     "MIN_SQLITE_CACHE_KIB",
@@ -205,6 +209,13 @@ class CodePackSettings(BaseModel):
         strict=True,
         ge=MIN_RERANK_MAX_TOKENS,
     )
+    rerank_max_chars: int = Field(
+        default=DEFAULT_RERANK_MAX_CHARS,
+        strict=True,
+        ge=MIN_RERANK_MAX_CHARS,
+    )
+    reranker_cache_dir: str | None = None
+    reranker_local_only: bool = Field(default=False, strict=True)
     rrf_k: int = Field(default=DEFAULT_RRF_K, strict=True, ge=1)
     vector_oversample_factor: int = Field(
         default=DEFAULT_VECTOR_OVERSAMPLE_FACTOR,
@@ -236,7 +247,7 @@ class CodePackSettings(BaseModel):
             raise ValueError("Configuration string field must not be blank.")
         return stripped_text
 
-    @field_validator("embedding_cache_dir", "embedding_local_path")
+    @field_validator("embedding_cache_dir", "embedding_local_path", "reranker_cache_dir")
     @classmethod
     def _reject_blank_or_control_optional_path(cls, candidate_path: str | None) -> str | None:
         if candidate_path is None:

@@ -27,6 +27,8 @@ from codepack.domain.contracts.retrieval import (
     FtsSkeletonHit,
     FtsSymbolHit,
     QuantizedVectorPair,
+    RerankCandidate,
+    RerankResult,
     SymbolVectorInput,
     VectorSearchHit,
 )
@@ -46,6 +48,8 @@ __all__ = [
     "ParseDiagnostics",
     "ParsedFile",
     "QuantizedVectorPair",
+    "RerankCandidate",
+    "RerankResult",
     "ResolutionStatus",
     "SearchHit",
     "SymbolChunk",
