@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from codepack.adapters.storage.schema import (
     META_EMBEDDING_DIM_KEY,
+    META_EMBEDDING_MODEL_KEY,
     META_LAST_SYNCED_AT_KEY,
     META_SCHEMA_VERSION_KEY,
     REQUIRED_TABLES,
@@ -109,6 +110,22 @@ def _unhealthy_report(reason: IndexStatusReason, *, db_exists: bool) -> IndexHea
     )
 
 
+def _meta_matches_settings(connection: sqlite3.Connection, settings: CodePackSettings) -> bool:
+    expected_meta = (
+        (META_SCHEMA_VERSION_KEY, str(SCHEMA_VERSION)),
+        (META_EMBEDDING_DIM_KEY, str(settings.embedding_dim)),
+        (META_EMBEDDING_MODEL_KEY, settings.embedding_model),
+    )
+    for meta_key, expected_value in expected_meta:
+        row = connection.execute(
+            "SELECT value FROM meta WHERE key = ?",
+            (meta_key,),
+        ).fetchone()
+        if row is None or str(row[0]) != expected_value:
+            return False
+    return True
+
+
 def _read_health_snapshot(
     connection: sqlite3.Connection,
     settings: CodePackSettings,
@@ -122,17 +139,7 @@ def _read_health_snapshot(
     existing_tables = {str(row[0]) for row in table_rows}
     if not REQUIRED_TABLES.issubset(existing_tables):
         return _unhealthy_report(IndexStatusReason.CORRUPT_DB, db_exists=True)
-    version_row = connection.execute(
-        "SELECT value FROM meta WHERE key = ?",
-        (META_SCHEMA_VERSION_KEY,),
-    ).fetchone()
-    if version_row is None or str(version_row[0]) != str(SCHEMA_VERSION):
-        return _unhealthy_report(IndexStatusReason.SCHEMA_MISMATCH, db_exists=True)
-    dim_row = connection.execute(
-        "SELECT value FROM meta WHERE key = ?",
-        (META_EMBEDDING_DIM_KEY,),
-    ).fetchone()
-    if dim_row is None or str(dim_row[0]) != str(settings.embedding_dim):
+    if not _meta_matches_settings(connection, settings):
         return _unhealthy_report(IndexStatusReason.SCHEMA_MISMATCH, db_exists=True)
     file_count_row = connection.execute("SELECT COUNT(*) FROM files").fetchone()
     symbol_stats_row = connection.execute(

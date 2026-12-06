@@ -43,6 +43,8 @@ DEFAULT_EMBEDDING_DIM = 384
 BIT_PACK_GROUP_SIZE = 8
 DEFAULT_EMBEDDING_BATCH_SIZE = 16
 MAX_EMBEDDING_BATCH_SIZE = 128
+DEFAULT_EMBEDDING_MAX_CHARS = 2000
+MIN_EMBEDDING_MAX_CHARS = 64
 DEFAULT_ONNX_THREADS = 1
 MAX_ONNX_THREADS = 8
 DEFAULT_RERANKER_MODEL = "ms-marco-TinyBERT-L-2-v2"
@@ -68,6 +70,7 @@ __all__ = [
     "DEFAULT_DEBOUNCE_MS",
     "DEFAULT_EMBEDDING_BATCH_SIZE",
     "DEFAULT_EMBEDDING_DIM",
+    "DEFAULT_EMBEDDING_MAX_CHARS",
     "DEFAULT_EMBEDDING_MODEL",
     "DEFAULT_IVF_THRESHOLD_CHUNKS",
     "DEFAULT_MAX_FILE_BYTES",
@@ -93,6 +96,7 @@ __all__ = [
     "MAX_VECTOR_OVERSAMPLE_FACTOR",
     "MIN_BUSY_TIMEOUT_MS",
     "MIN_DEBOUNCE_MS",
+    "MIN_EMBEDDING_MAX_CHARS",
     "MIN_FILE_BYTES",
     "MIN_IVF_THRESHOLD_CHUNKS",
     "MIN_PACK_TOKENS",
@@ -175,6 +179,14 @@ class CodePackSettings(BaseModel):
         ge=1,
         le=MAX_EMBEDDING_BATCH_SIZE,
     )
+    embedding_max_chars: int = Field(
+        default=DEFAULT_EMBEDDING_MAX_CHARS,
+        strict=True,
+        ge=MIN_EMBEDDING_MAX_CHARS,
+    )
+    embedding_cache_dir: str | None = None
+    embedding_local_path: str | None = None
+    embedding_local_only: bool = Field(default=False, strict=True)
     onnx_threads: int = Field(
         default=DEFAULT_ONNX_THREADS,
         strict=True,
@@ -223,6 +235,21 @@ class CodePackSettings(BaseModel):
         if not stripped_text:
             raise ValueError("Configuration string field must not be blank.")
         return stripped_text
+
+    @field_validator("embedding_cache_dir", "embedding_local_path")
+    @classmethod
+    def _reject_blank_or_control_optional_path(cls, candidate_path: str | None) -> str | None:
+        if candidate_path is None:
+            return None
+        if any(
+            ord(char) < ASCII_PRINTABLE_MIN or ord(char) == ASCII_DEL_CODE
+            for char in candidate_path
+        ):
+            raise ValueError("Optional path setting must not contain control characters.")
+        stripped_path = candidate_path.strip()
+        if not stripped_path:
+            raise ValueError("Optional path setting must not be blank.")
+        return stripped_path
 
     @field_validator("embedding_dim")
     @classmethod

@@ -11,6 +11,7 @@ from codepack.errors import StorageError
 SCHEMA_VERSION = 3
 META_SCHEMA_VERSION_KEY = "schema_version"
 META_EMBEDDING_DIM_KEY = "embedding_dim"
+META_EMBEDDING_MODEL_KEY = "embedding_model"
 META_CREATED_AT_KEY = "created_at"
 META_LAST_SYNCED_AT_KEY = "last_synced_at"
 REQUIRED_TABLES = frozenset(

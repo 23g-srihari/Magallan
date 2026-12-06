@@ -11,6 +11,7 @@ from typing import TypeVar
 from codepack.adapters.storage.schema import (
     META_CREATED_AT_KEY,
     META_EMBEDDING_DIM_KEY,
+    META_EMBEDDING_MODEL_KEY,
     META_SCHEMA_VERSION_KEY,
     SCHEMA_FTS_STATEMENTS,
     SCHEMA_INDEX_STATEMENTS,
@@ -324,6 +325,7 @@ class SqliteIndexStore:
                     [
                         (META_SCHEMA_VERSION_KEY, str(SCHEMA_VERSION)),
                         (META_EMBEDDING_DIM_KEY, str(self._settings.embedding_dim)),
+                        (META_EMBEDDING_MODEL_KEY, self._settings.embedding_model),
                         (META_CREATED_AT_KEY, created_at.isoformat()),
                     ],
                 )
