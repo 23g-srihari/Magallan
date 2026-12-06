@@ -4,11 +4,11 @@ import sqlite3
 
 from codepack.config import CodePackSettings
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 META_SCHEMA_VERSION_KEY = "schema_version"
 META_CREATED_AT_KEY = "created_at"
 META_LAST_SYNCED_AT_KEY = "last_synced_at"
-REQUIRED_TABLES = frozenset({"meta", "files", "symbols", "edges"})
+REQUIRED_TABLES = frozenset({"meta", "files", "symbols", "edges", "symbols_fts", "skeletons_fts"})
 
 SCHEMA_TABLE_STATEMENTS: tuple[str, ...] = (
     """
@@ -67,6 +67,31 @@ SCHEMA_TABLE_STATEMENTS: tuple[str, ...] = (
         line_number INTEGER NOT NULL CHECK (line_number >= 1),
         resolution_status TEXT NOT NULL,
         confidence REAL NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0)
+    )
+    """,
+)
+
+SCHEMA_FTS_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS symbols_fts USING fts5(
+        qualified_name,
+        file_path,
+        signature,
+        raw_text,
+        split_tokens,
+        tokenize="unicode61 tokenchars '_'",
+        content='',
+        contentless_delete=1
+    )
+    """,
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS skeletons_fts USING fts5(
+        file_path,
+        skeleton_text,
+        split_tokens,
+        tokenize="unicode61 tokenchars '_'",
+        content='',
+        contentless_delete=1
     )
     """,
 )

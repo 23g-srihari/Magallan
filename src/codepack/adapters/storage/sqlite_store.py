@@ -11,6 +11,7 @@ from typing import TypeVar
 from codepack.adapters.storage.schema import (
     META_CREATED_AT_KEY,
     META_SCHEMA_VERSION_KEY,
+    SCHEMA_FTS_STATEMENTS,
     SCHEMA_INDEX_STATEMENTS,
     SCHEMA_TABLE_STATEMENTS,
     SCHEMA_VERSION,
@@ -24,6 +25,11 @@ from codepack.adapters.storage.sqlite_files import (
     fetch_indexed_files,
     upsert_parsed_file_tx,
 )
+from codepack.adapters.storage.sqlite_fts import (
+    query_code_locations,
+    query_skeletons_fts,
+    query_symbols_fts,
+)
 from codepack.adapters.storage.sqlite_health import (
     inspect_db_readonly,
     normalize_query_path,
@@ -34,13 +40,17 @@ from codepack.adapters.storage.sqlite_health import (
 from codepack.clock import utc_now
 from codepack.config import CodePackSettings, load_settings
 from codepack.domain.contracts import (
+    CodeLocation,
     DependencyEdge,
     FileSkeleton,
     FileSyncResult,
+    FtsSkeletonHit,
+    FtsSymbolHit,
     IndexHealth,
     IndexStatusReason,
     ParsedFile,
     SymbolChunk,
+    require_strict_int,
 )
 from codepack.domain.contracts.base import require_utc_datetime
 from codepack.errors import StorageError
@@ -183,6 +193,30 @@ class SqliteIndexStore:
         """Return all repository paths currently tracked in the files table."""
         return self._run_readonly_query(fetch_indexed_files, default_value=frozenset())
 
+    def search_symbols_fts(self, query: str, limit: int = 20) -> tuple[FtsSymbolHit, ...]:
+        """Search indexed symbols using weighted dual-column FTS5 BM25 ranking."""
+        checked_limit = require_strict_int(limit, "limit", minimum=1)
+        return self._run_readonly_query(
+            lambda conn: query_symbols_fts(conn, query, checked_limit),
+            default_value=(),
+        )
+
+    def search_skeletons_fts(self, query: str, limit: int = 20) -> tuple[FtsSkeletonHit, ...]:
+        """Search collapsed file skeletons using weighted dual-column FTS5 BM25 ranking."""
+        checked_limit = require_strict_int(limit, "limit", minimum=1)
+        return self._run_readonly_query(
+            lambda conn: query_skeletons_fts(conn, query, checked_limit),
+            default_value=(),
+        )
+
+    def find_code_locations(self, query: str, limit: int = 50) -> tuple[CodeLocation, ...]:
+        """Locate exact file_path:line matches across symbols and skeletons via FTS5."""
+        checked_limit = require_strict_int(limit, "limit", minimum=1)
+        return self._run_readonly_query(
+            lambda conn: query_code_locations(conn, query, checked_limit),
+            default_value=(),
+        )
+
     def _ensure_rw_connection(self) -> sqlite3.Connection:
         if self._connection is None or not self._db_path.exists():
             self.bootstrap()
@@ -275,6 +309,8 @@ class SqliteIndexStore:
             with connection:
                 for table_sql in SCHEMA_TABLE_STATEMENTS:
                     connection.execute(table_sql)
+                for fts_sql in SCHEMA_FTS_STATEMENTS:
+                    connection.execute(fts_sql)
                 for index_sql in SCHEMA_INDEX_STATEMENTS:
                     connection.execute(index_sql)
                 connection.execute(

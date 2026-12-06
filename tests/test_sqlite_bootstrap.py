@@ -184,7 +184,7 @@ def test_bootstrap_recovers_corrupt_databases_cleanly(
             store.db_path.write_bytes(b"")
         elif corruption_mode == "corrupt_mid_pages":
             raw_bytes = bytearray(store.db_path.read_bytes())
-            raw_bytes[200:1000] = b"\xff" * 800
+            raw_bytes[4096:8192] = b"\xff" * 4096
             store.db_path.write_bytes(bytes(raw_bytes))
         elif corruption_mode == "missing_edges":
             conn = sqlite3.connect(store.db_path)

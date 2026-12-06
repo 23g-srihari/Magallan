@@ -3,9 +3,12 @@
 from typing import Protocol, runtime_checkable
 
 from codepack.domain.contracts import (
+    CodeLocation,
     DependencyEdge,
     FileSkeleton,
     FileSyncResult,
+    FtsSkeletonHit,
+    FtsSymbolHit,
     IndexHealth,
     ParsedFile,
     SymbolChunk,
@@ -14,7 +17,7 @@ from codepack.domain.contracts import (
 
 @runtime_checkable
 class IndexStore(Protocol):
-    """Port governing database lifecycle, health checks, and atomic file sync."""
+    """Port governing database lifecycle, health checks, atomic sync, and FTS search."""
 
     def bootstrap(self) -> IndexHealth: ...
 
@@ -31,5 +34,11 @@ class IndexStore(Protocol):
     def get_file_edges(self, file_path: str) -> tuple[DependencyEdge, ...]: ...
 
     def list_indexed_files(self) -> frozenset[str]: ...
+
+    def search_symbols_fts(self, query: str, limit: int = 20) -> tuple[FtsSymbolHit, ...]: ...
+
+    def search_skeletons_fts(self, query: str, limit: int = 20) -> tuple[FtsSkeletonHit, ...]: ...
+
+    def find_code_locations(self, query: str, limit: int = 50) -> tuple[CodeLocation, ...]: ...
 
     def close(self) -> None: ...

@@ -22,13 +22,21 @@ from codepack.domain.contracts.models import (
     build_symbol_key,
 )
 from codepack.domain.contracts.parsing import ParsedFile, ParseDiagnostics
+from codepack.domain.contracts.retrieval import (
+    CodeLocation,
+    FtsSkeletonHit,
+    FtsSymbolHit,
+)
 
 __all__ = [
+    "CodeLocation",
     "CodePackContract",
     "DependencyEdge",
     "EdgeKind",
     "FileSkeleton",
     "FileSyncResult",
+    "FtsSkeletonHit",
+    "FtsSymbolHit",
     "IndexHealth",
     "IndexStatusReason",
     "PackedContext",

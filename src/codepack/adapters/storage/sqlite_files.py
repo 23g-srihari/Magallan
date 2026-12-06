@@ -4,6 +4,12 @@ import sqlite3
 from datetime import datetime
 
 from codepack.adapters.storage.schema import META_LAST_SYNCED_AT_KEY
+from codepack.adapters.storage.sqlite_fts import (
+    delete_file_fts,
+    delete_symbols_fts_by_ids,
+    sync_skeleton_fts,
+    sync_symbols_fts,
+)
 from codepack.domain.contracts import (
     DependencyEdge,
     EdgeKind,
@@ -55,6 +61,7 @@ def load_file_sync_state(
 
 def _apply_symbol_diff(connection: sqlite3.Connection, sync_plan: FileSyncPlan) -> None:
     if sync_plan.deleted_symbol_ids:
+        delete_symbols_fts_by_ids(connection, sync_plan.deleted_symbol_ids)
         connection.executemany(
             "DELETE FROM symbols WHERE symbol_id = ?",
             [(symbol_id,) for symbol_id in sync_plan.deleted_symbol_ids],
@@ -77,6 +84,9 @@ def _apply_symbol_diff(connection: sqlite3.Connection, sync_plan: FileSyncPlan) 
             ],
         )
     if sync_plan.upserted_symbols:
+        delete_symbols_fts_by_ids(
+            connection, (symbol.symbol_id for symbol in sync_plan.upserted_symbols)
+        )
         connection.executemany(
             "INSERT OR REPLACE INTO symbols ("
             "symbol_id, symbol_key, file_path, language, kind, name, qualified_name, "
@@ -107,6 +117,7 @@ def _apply_symbol_diff(connection: sqlite3.Connection, sync_plan: FileSyncPlan) 
                 for symbol in sync_plan.upserted_symbols
             ],
         )
+        sync_symbols_fts(connection, sync_plan.upserted_symbols)
 
 
 def _replace_file_edges(
@@ -178,21 +189,25 @@ def _upsert_file_row(
             phase_status,
         ),
     )
+    sync_skeleton_fts(connection, skeleton)
 
 
 def upsert_parsed_file_tx(
     connection: sqlite3.Connection,
     parsed_file: ParsedFile,
 ) -> FileSyncResult:
-    """Apply line-shift symbol diff and edge replacement inside one atomic transaction."""
+    """Apply line-shift symbol diff, edge replacement, and FTS5 sync in one transaction."""
     skeleton = parsed_file.file_skeleton
     file_path = skeleton.file_path
     canon_path = canonical_repo_path(file_path)
     with connection:
-        connection.execute(
-            "DELETE FROM files WHERE canonical_path = ? AND file_path != ?",
+        stale_rows = connection.execute(
+            "SELECT file_path FROM files WHERE canonical_path = ? AND file_path != ?",
             (canon_path, file_path),
-        )
+        ).fetchall()
+        for (stale_path,) in stale_rows:
+            delete_file_fts(connection, str(stale_path))
+            connection.execute("DELETE FROM files WHERE file_path = ?", (str(stale_path),))
         existing_hash, stored_snaps = load_file_sync_state(connection, file_path)
         sync_plan = plan_file_sync(existing_hash, stored_snaps, parsed_file)
         if sync_plan.file_unchanged:
@@ -226,8 +241,9 @@ def upsert_parsed_file_tx(
 
 
 def delete_file_tx(connection: sqlite3.Connection, file_path: str) -> bool:
-    """Remove a file and cascade-delete all owned symbols and dependency edges."""
+    """Remove a file, its FTS5 entries, and cascade-delete owned symbols and edges."""
     with connection:
+        delete_file_fts(connection, file_path)
         cursor = connection.execute("DELETE FROM files WHERE file_path = ?", (file_path,))
         return cursor.rowcount > 0
 
