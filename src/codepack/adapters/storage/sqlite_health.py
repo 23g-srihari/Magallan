@@ -7,11 +7,13 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from codepack.adapters.storage.schema import (
+    META_EMBEDDING_DIM_KEY,
     META_LAST_SYNCED_AT_KEY,
     META_SCHEMA_VERSION_KEY,
     REQUIRED_TABLES,
     SCHEMA_VERSION,
     apply_connection_pragmas,
+    load_sqlite_vec,
 )
 from codepack.config import CodePackSettings
 from codepack.domain.contracts import (
@@ -107,7 +109,10 @@ def _unhealthy_report(reason: IndexStatusReason, *, db_exists: bool) -> IndexHea
     )
 
 
-def _read_health_snapshot(connection: sqlite3.Connection) -> IndexHealth:
+def _read_health_snapshot(
+    connection: sqlite3.Connection,
+    settings: CodePackSettings,
+) -> IndexHealth:
     quick_row = connection.execute("PRAGMA quick_check(1)").fetchone()
     if quick_row is None or quick_row[0] != "ok":
         return _unhealthy_report(IndexStatusReason.CORRUPT_DB, db_exists=True)
@@ -122,6 +127,12 @@ def _read_health_snapshot(connection: sqlite3.Connection) -> IndexHealth:
         (META_SCHEMA_VERSION_KEY,),
     ).fetchone()
     if version_row is None or str(version_row[0]) != str(SCHEMA_VERSION):
+        return _unhealthy_report(IndexStatusReason.SCHEMA_MISMATCH, db_exists=True)
+    dim_row = connection.execute(
+        "SELECT value FROM meta WHERE key = ?",
+        (META_EMBEDDING_DIM_KEY,),
+    ).fetchone()
+    if dim_row is None or str(dim_row[0]) != str(settings.embedding_dim):
         return _unhealthy_report(IndexStatusReason.SCHEMA_MISMATCH, db_exists=True)
     file_count_row = connection.execute("SELECT COUNT(*) FROM files").fetchone()
     symbol_stats_row = connection.execute(
@@ -149,7 +160,7 @@ def _read_health_snapshot(connection: sqlite3.Connection) -> IndexHealth:
 
 
 def inspect_db_readonly(db_path: Path, settings: CodePackSettings) -> IndexHealth:
-    """Inspect an index database strictly read-only without creating or mutating disk files."""
+    """Inspect an index database strictly read-only without creating or mutating files."""
     if not db_path.exists():
         return _unhealthy_report(IndexStatusReason.MISSING, db_exists=False)
     if db_path.stat().st_size == 0:
@@ -159,9 +170,10 @@ def inspect_db_readonly(db_path: Path, settings: CodePackSettings) -> IndexHealt
     inspect_conn: sqlite3.Connection | None = None
     try:
         inspect_conn = sqlite3.connect(ro_uri, uri=True, timeout=timeout_seconds)
+        load_sqlite_vec(inspect_conn)
         apply_connection_pragmas(inspect_conn, settings, read_only=True)
-        return _read_health_snapshot(inspect_conn)
-    except (sqlite3.Error, ValueError, ValidationError):
+        return _read_health_snapshot(inspect_conn, settings)
+    except (sqlite3.Error, ValueError, ValidationError, StorageError):
         return _unhealthy_report(IndexStatusReason.CORRUPT_DB, db_exists=True)
     finally:
         if inspect_conn is not None:

@@ -128,8 +128,8 @@ def test_fts5_stays_sync_safe_across_shifts_edits_renames_and_deletes(tmp_path: 
     parser = TreeSitterCodeParser()
     code_v1 = b"def alpha():\n    return LEGACY_TOKEN\n\ndef beta():\n    return KEEP_ME\n"
     code_v2 = (
-        (b"\n" * 4) + b"def alpha():\n    return MODERN_TOKEN\n\ndef beta():\n    return KEEP_ME\n"
-    )
+        b"\n" * 4
+    ) + b"def alpha():\n    return MODERN_TOKEN\n\ndef beta():\n    return KEEP_ME\n"
     with SqliteIndexStore(tmp_path, clock=lambda: TIME_T1) as store:
         store.upsert_parsed_file(parser.parse_file("src/App.py", code_v1, TIME_T1))
         store.upsert_parsed_file(parser.parse_file("src/App.py", code_v2, TIME_T2))

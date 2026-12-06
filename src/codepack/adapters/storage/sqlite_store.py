@@ -10,12 +10,15 @@ from typing import TypeVar
 
 from codepack.adapters.storage.schema import (
     META_CREATED_AT_KEY,
+    META_EMBEDDING_DIM_KEY,
     META_SCHEMA_VERSION_KEY,
     SCHEMA_FTS_STATEMENTS,
     SCHEMA_INDEX_STATEMENTS,
     SCHEMA_TABLE_STATEMENTS,
     SCHEMA_VERSION,
     apply_connection_pragmas,
+    build_vector_table_statement,
+    load_sqlite_vec,
 )
 from codepack.adapters.storage.sqlite_files import (
     delete_file_tx,
@@ -152,7 +155,7 @@ class SqliteIndexStore:
             ) from exc
 
     def delete_file(self, file_path: str) -> bool:
-        """Delete a tracked file and cascade-remove its symbols and dependency edges."""
+        """Delete a tracked file and cascade-remove its symbols, FTS, vectors, and edges."""
         clean_path = normalize_query_path(file_path)
         connection = self._ensure_rw_connection()
         try:
@@ -245,6 +248,7 @@ class SqliteIndexStore:
         ro_conn: sqlite3.Connection | None = None
         try:
             ro_conn = sqlite3.connect(ro_uri, uri=True, timeout=timeout_seconds)
+            load_sqlite_vec(ro_conn)
             apply_connection_pragmas(ro_conn, self._settings, read_only=True)
             return query_fn(ro_conn)
         except sqlite3.Error as exc:
@@ -270,6 +274,7 @@ class SqliteIndexStore:
         connection: sqlite3.Connection | None = None
         try:
             connection = sqlite3.connect(self._db_path, timeout=timeout_seconds)
+            load_sqlite_vec(connection)
             apply_connection_pragmas(connection, self._settings, read_only=False)
             journal_row = connection.execute("PRAGMA journal_mode").fetchone()
             if journal_row is None or str(journal_row[0]).lower() != "wal":
@@ -311,15 +316,16 @@ class SqliteIndexStore:
                     connection.execute(table_sql)
                 for fts_sql in SCHEMA_FTS_STATEMENTS:
                     connection.execute(fts_sql)
+                connection.execute(build_vector_table_statement(self._settings.embedding_dim))
                 for index_sql in SCHEMA_INDEX_STATEMENTS:
                     connection.execute(index_sql)
-                connection.execute(
+                connection.executemany(
                     "INSERT INTO meta (key, value) VALUES (?, ?)",
-                    (META_SCHEMA_VERSION_KEY, str(SCHEMA_VERSION)),
-                )
-                connection.execute(
-                    "INSERT INTO meta (key, value) VALUES (?, ?)",
-                    (META_CREATED_AT_KEY, created_at.isoformat()),
+                    [
+                        (META_SCHEMA_VERSION_KEY, str(SCHEMA_VERSION)),
+                        (META_EMBEDDING_DIM_KEY, str(self._settings.embedding_dim)),
+                        (META_CREATED_AT_KEY, created_at.isoformat()),
+                    ],
                 )
         except sqlite3.Error as exc:
             connection.close()

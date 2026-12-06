@@ -1,14 +1,30 @@
-"""SQLite schema constants, DDL statements, and PRAGMA tuning builders."""
+"""SQLite schema constants, DDL statements, extension loading, and PRAGMA builders."""
 
+import contextlib
 import sqlite3
 
-from codepack.config import CodePackSettings
+import sqlite_vec
 
-SCHEMA_VERSION = 2
+from codepack.config import CodePackSettings
+from codepack.errors import StorageError
+
+SCHEMA_VERSION = 3
 META_SCHEMA_VERSION_KEY = "schema_version"
+META_EMBEDDING_DIM_KEY = "embedding_dim"
 META_CREATED_AT_KEY = "created_at"
 META_LAST_SYNCED_AT_KEY = "last_synced_at"
-REQUIRED_TABLES = frozenset({"meta", "files", "symbols", "edges", "symbols_fts", "skeletons_fts"})
+REQUIRED_TABLES = frozenset(
+    {
+        "meta",
+        "files",
+        "symbols",
+        "edges",
+        "symbols_fts",
+        "skeletons_fts",
+        "symbol_vectors",
+        "symbol_vectors_vec",
+    }
+)
 
 SCHEMA_TABLE_STATEMENTS: tuple[str, ...] = (
     """
@@ -69,6 +85,13 @@ SCHEMA_TABLE_STATEMENTS: tuple[str, ...] = (
         confidence REAL NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS symbol_vectors (
+        vec_rowid INTEGER PRIMARY KEY AUTOINCREMENT,
+        symbol_id TEXT NOT NULL UNIQUE REFERENCES symbols(symbol_id) ON DELETE CASCADE,
+        int8_vector BLOB NOT NULL
+    )
+    """,
 )
 
 SCHEMA_FTS_STATEMENTS: tuple[str, ...] = (
@@ -106,6 +129,31 @@ SCHEMA_INDEX_STATEMENTS: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_edges_target_file ON edges(target_file)",
     "CREATE INDEX IF NOT EXISTS idx_edges_target_name ON edges(target_name)",
 )
+
+
+def build_vector_table_statement(embedding_dim: int) -> str:
+    """Return DDL for the bit-quantized vec0 virtual table sized to embedding_dim."""
+    return (
+        "CREATE VIRTUAL TABLE IF NOT EXISTS symbol_vectors_vec USING vec0("
+        f"embedding bit[{embedding_dim}]"
+        ")"
+    )
+
+
+def load_sqlite_vec(connection: sqlite3.Connection) -> None:
+    """Load sqlite-vec onto a connection while keeping extension loading locked afterward."""
+    try:
+        connection.enable_load_extension(True)
+        sqlite_vec.load(connection)
+    except (sqlite3.Error, AttributeError, OSError) as exc:
+        raise StorageError(
+            f"Failed to load sqlite-vec extension: {exc}",
+            code="sqlite_vec_load_failed",
+            retryable=False,
+        ) from exc
+    finally:
+        with contextlib.suppress(sqlite3.Error):
+            connection.enable_load_extension(False)
 
 
 def build_connection_pragmas(settings: CodePackSettings, *, read_only: bool) -> tuple[str, ...]:

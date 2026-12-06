@@ -1,6 +1,8 @@
-"""Immutable lexical search and exact code-location contracts."""
+"""Immutable lexical search, exact code-location, and quantized vector contracts."""
 
-from pydantic import Field, field_validator
+import math
+
+from pydantic import Field, field_validator, model_validator
 
 from codepack.domain.contracts.base import (
     CodePackContract,
@@ -68,4 +70,72 @@ class CodeLocation(CodePackContract):
         score = require_finite_score(candidate_score)
         if score < 0.0:
             raise ValueError("score must be >= 0.0.")
+        return score
+
+
+class QuantizedVectorPair(CodePackContract):
+    """Packed 1-bit coarse and int8 fine byte representations of one embedding vector."""
+
+    bit_vector: bytes
+    int8_vector: bytes
+    dimension: int = Field(strict=True, ge=8)
+
+    @model_validator(mode="after")
+    def _validate_packed_byte_lengths(self) -> "QuantizedVectorPair":
+        if self.dimension % 8 != 0:
+            raise ValueError("dimension must be divisible by 8.")
+        if len(self.bit_vector) != self.dimension // 8:
+            raise ValueError("bit_vector byte length must equal dimension // 8.")
+        if len(self.int8_vector) != self.dimension:
+            raise ValueError("int8_vector byte length must equal dimension.")
+        return self
+
+
+class SymbolVectorInput(CodePackContract):
+    """Validated floating-point embedding vector bound to one indexed symbol_id."""
+
+    symbol_id: str
+    values: tuple[float, ...]
+
+    @field_validator("symbol_id")
+    @classmethod
+    def _validate_symbol_id(cls, candidate_id: str) -> str:
+        return require_non_blank(candidate_id, "symbol_id")
+
+    @field_validator("values", mode="before")
+    @classmethod
+    def _validate_finite_vector_elements(cls, candidate_values: object) -> tuple[float, ...]:
+        if not isinstance(candidate_values, (tuple, list)):
+            raise TypeError("values must be a sequence of finite numeric components.")
+        if not candidate_values:
+            raise ValueError("values must not be empty.")
+        cleaned: list[float] = []
+        for component in candidate_values:
+            if isinstance(component, bool) or not isinstance(component, (int, float)):
+                raise ValueError("Vector components must be int or float, never bool.")
+            numeric = float(component)
+            if not math.isfinite(numeric):
+                raise ValueError("Vector components must be finite numbers.")
+            cleaned.append(numeric)
+        return tuple(cleaned)
+
+
+class VectorSearchHit(CodePackContract):
+    """Ranked two-pass semantic match carrying exact int8 cosine and bit Hamming distance."""
+
+    symbol_id: str
+    cosine_similarity: float
+    hamming_distance: int = Field(strict=True, ge=0)
+
+    @field_validator("symbol_id")
+    @classmethod
+    def _validate_symbol_id(cls, candidate_id: str) -> str:
+        return require_non_blank(candidate_id, "symbol_id")
+
+    @field_validator("cosine_similarity", mode="before")
+    @classmethod
+    def _validate_cosine_similarity(cls, candidate_score: object) -> float:
+        score = require_finite_score(candidate_score)
+        if score < -1.0 or score > 1.0:
+            raise ValueError("cosine_similarity must fall within [-1.0, 1.0].")
         return score

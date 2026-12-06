@@ -40,6 +40,7 @@ DEFAULT_DEBOUNCE_MS = 250
 MIN_DEBOUNCE_MS = 20
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 DEFAULT_EMBEDDING_DIM = 384
+BIT_PACK_GROUP_SIZE = 8
 DEFAULT_EMBEDDING_BATCH_SIZE = 16
 MAX_EMBEDDING_BATCH_SIZE = 128
 DEFAULT_ONNX_THREADS = 1
@@ -50,6 +51,10 @@ MAX_RERANK_TOP_K = 100
 DEFAULT_RERANK_MAX_TOKENS = 256
 MIN_RERANK_MAX_TOKENS = 16
 DEFAULT_RRF_K = 60
+DEFAULT_VECTOR_OVERSAMPLE_FACTOR = 8
+MIN_VECTOR_OVERSAMPLE_FACTOR = 1
+MAX_VECTOR_OVERSAMPLE_FACTOR = 50
+DEFAULT_VECTOR_MIN_CANDIDATES = 64
 DEFAULT_IVF_THRESHOLD_CHUNKS = 150_000
 MIN_IVF_THRESHOLD_CHUNKS = 1000
 DEFAULT_DB_RELATIVE_PATH = ".codepack/index.db"
@@ -57,6 +62,7 @@ ASCII_PRINTABLE_MIN = 32
 ASCII_DEL_CODE = 127
 
 __all__ = [
+    "BIT_PACK_GROUP_SIZE",
     "DEFAULT_BUSY_TIMEOUT_MS",
     "DEFAULT_DB_RELATIVE_PATH",
     "DEFAULT_DEBOUNCE_MS",
@@ -76,12 +82,15 @@ __all__ = [
     "DEFAULT_SQLITE_MMAP_BYTES",
     "DEFAULT_SYMBOL_MAX_TOKENS",
     "DEFAULT_TOKEN_ENCODING",
+    "DEFAULT_VECTOR_MIN_CANDIDATES",
+    "DEFAULT_VECTOR_OVERSAMPLE_FACTOR",
     "MAX_EMBEDDING_BATCH_SIZE",
     "MAX_ONNX_THREADS",
     "MAX_PACK_TOKENS",
     "MAX_RERANK_TOP_K",
     "MAX_SQLITE_CACHE_KIB",
     "MAX_SQLITE_MMAP_BYTES",
+    "MAX_VECTOR_OVERSAMPLE_FACTOR",
     "MIN_BUSY_TIMEOUT_MS",
     "MIN_DEBOUNCE_MS",
     "MIN_FILE_BYTES",
@@ -91,6 +100,7 @@ __all__ = [
     "MIN_SKELETON_TOKENS",
     "MIN_SQLITE_CACHE_KIB",
     "MIN_SYMBOL_MAX_TOKENS",
+    "MIN_VECTOR_OVERSAMPLE_FACTOR",
     "CodePackError",
     "CodePackSettings",
     "ConfigurationError",
@@ -158,7 +168,7 @@ class CodePackSettings(BaseModel):
         ge=MIN_DEBOUNCE_MS,
     )
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
-    embedding_dim: int = Field(default=DEFAULT_EMBEDDING_DIM, strict=True, ge=1)
+    embedding_dim: int = Field(default=DEFAULT_EMBEDDING_DIM, strict=True, ge=BIT_PACK_GROUP_SIZE)
     embedding_batch_size: int = Field(
         default=DEFAULT_EMBEDDING_BATCH_SIZE,
         strict=True,
@@ -184,6 +194,17 @@ class CodePackSettings(BaseModel):
         ge=MIN_RERANK_MAX_TOKENS,
     )
     rrf_k: int = Field(default=DEFAULT_RRF_K, strict=True, ge=1)
+    vector_oversample_factor: int = Field(
+        default=DEFAULT_VECTOR_OVERSAMPLE_FACTOR,
+        strict=True,
+        ge=MIN_VECTOR_OVERSAMPLE_FACTOR,
+        le=MAX_VECTOR_OVERSAMPLE_FACTOR,
+    )
+    vector_min_candidates: int = Field(
+        default=DEFAULT_VECTOR_MIN_CANDIDATES,
+        strict=True,
+        ge=1,
+    )
     ivf_threshold_chunks: int = Field(
         default=DEFAULT_IVF_THRESHOLD_CHUNKS,
         strict=True,
@@ -202,6 +223,13 @@ class CodePackSettings(BaseModel):
         if not stripped_text:
             raise ValueError("Configuration string field must not be blank.")
         return stripped_text
+
+    @field_validator("embedding_dim")
+    @classmethod
+    def _ensure_bit_packable_dimension(cls, candidate_dim: int) -> int:
+        if candidate_dim % BIT_PACK_GROUP_SIZE != 0:
+            raise ValueError("embedding_dim must be a positive multiple of 8.")
+        return candidate_dim
 
     @field_validator("db_relative_path")
     @classmethod

@@ -26,6 +26,9 @@ from codepack.domain.contracts.retrieval import (
     CodeLocation,
     FtsSkeletonHit,
     FtsSymbolHit,
+    QuantizedVectorPair,
+    SymbolVectorInput,
+    VectorSearchHit,
 )
 
 __all__ = [
@@ -42,10 +45,13 @@ __all__ = [
     "PackedContext",
     "ParseDiagnostics",
     "ParsedFile",
+    "QuantizedVectorPair",
     "ResolutionStatus",
     "SearchHit",
     "SymbolChunk",
     "SymbolKind",
+    "SymbolVectorInput",
+    "VectorSearchHit",
     "build_symbol_id",
     "build_symbol_key",
     "canonical_repo_path",

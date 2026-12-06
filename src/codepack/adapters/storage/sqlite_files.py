@@ -10,6 +10,10 @@ from codepack.adapters.storage.sqlite_fts import (
     sync_skeleton_fts,
     sync_symbols_fts,
 )
+from codepack.adapters.storage.sqlite_vectors import (
+    delete_file_vectors,
+    delete_symbol_vectors_by_ids,
+)
 from codepack.domain.contracts import (
     DependencyEdge,
     EdgeKind,
@@ -61,6 +65,7 @@ def load_file_sync_state(
 
 def _apply_symbol_diff(connection: sqlite3.Connection, sync_plan: FileSyncPlan) -> None:
     if sync_plan.deleted_symbol_ids:
+        delete_symbol_vectors_by_ids(connection, sync_plan.deleted_symbol_ids)
         delete_symbols_fts_by_ids(connection, sync_plan.deleted_symbol_ids)
         connection.executemany(
             "DELETE FROM symbols WHERE symbol_id = ?",
@@ -84,9 +89,9 @@ def _apply_symbol_diff(connection: sqlite3.Connection, sync_plan: FileSyncPlan) 
             ],
         )
     if sync_plan.upserted_symbols:
-        delete_symbols_fts_by_ids(
-            connection, (symbol.symbol_id for symbol in sync_plan.upserted_symbols)
-        )
+        upserted_ids = [symbol.symbol_id for symbol in sync_plan.upserted_symbols]
+        delete_symbol_vectors_by_ids(connection, upserted_ids)
+        delete_symbols_fts_by_ids(connection, upserted_ids)
         connection.executemany(
             "INSERT OR REPLACE INTO symbols ("
             "symbol_id, symbol_key, file_path, language, kind, name, qualified_name, "
@@ -196,7 +201,7 @@ def upsert_parsed_file_tx(
     connection: sqlite3.Connection,
     parsed_file: ParsedFile,
 ) -> FileSyncResult:
-    """Apply line-shift symbol diff, edge replacement, and FTS5 sync in one transaction."""
+    """Apply line-shift diff, edge replacement, FTS5 sync, and vector cleanup atomically."""
     skeleton = parsed_file.file_skeleton
     file_path = skeleton.file_path
     canon_path = canonical_repo_path(file_path)
@@ -206,6 +211,7 @@ def upsert_parsed_file_tx(
             (canon_path, file_path),
         ).fetchall()
         for (stale_path,) in stale_rows:
+            delete_file_vectors(connection, str(stale_path))
             delete_file_fts(connection, str(stale_path))
             connection.execute("DELETE FROM files WHERE file_path = ?", (str(stale_path),))
         existing_hash, stored_snaps = load_file_sync_state(connection, file_path)
@@ -241,8 +247,9 @@ def upsert_parsed_file_tx(
 
 
 def delete_file_tx(connection: sqlite3.Connection, file_path: str) -> bool:
-    """Remove a file, its FTS5 entries, and cascade-delete owned symbols and edges."""
+    """Remove a file, its FTS5 and vector entries, and cascade-delete symbols and edges."""
     with connection:
+        delete_file_vectors(connection, file_path)
         delete_file_fts(connection, file_path)
         cursor = connection.execute("DELETE FROM files WHERE file_path = ?", (file_path,))
         return cursor.rowcount > 0
