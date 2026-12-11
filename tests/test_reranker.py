@@ -11,20 +11,20 @@ import numpy as np
 import pytest
 from flashrank import RerankRequest
 
-from codepack.adapters.rerank import (
+from magallan.adapters.rerank import (
     FlashRankAdapter,
     clear_shared_rerankers,
     get_shared_reranker,
 )
-from codepack.config import load_settings
-from codepack.domain.contracts import RerankCandidate, RerankResult
-from codepack.domain.retrieval import (
+from magallan.config import load_settings
+from magallan.domain.contracts import RerankCandidate, RerankResult
+from magallan.domain.retrieval import (
     build_ranked_results,
     prepare_rerank_candidates,
     validate_rerank_query,
 )
-from codepack.errors import ConfigurationError, ModelUnavailableError
-from codepack.ports import Reranker
+from magallan.errors import ConfigurationError, ModelUnavailableError
+from magallan.ports import Reranker
 
 
 def _fail_runtime(_: list[dict[str, Any]]) -> Any:

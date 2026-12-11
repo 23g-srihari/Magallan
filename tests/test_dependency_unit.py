@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from codepack.adapters.parsing import TreeSitterCodeParser
-from codepack.domain.contracts import DependencyEdge, EdgeKind
-from codepack.domain.parsing import (
+from magallan.adapters.parsing import TreeSitterCodeParser
+from magallan.domain.contracts import DependencyEdge, EdgeKind
+from magallan.domain.parsing import (
     MODULE_SCOPE_NAME,
     deduplicate_edges,
     normalize_callee_target,

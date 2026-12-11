@@ -3,7 +3,7 @@ requires = ["setuptools>=75.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "codepack-mcp"
+name = "magallan-mcp"
 version = "0.1.0"
 description = "Zero-setup, ultra-fast local code indexer and token-packing MCP server."
 requires-python = ">=3.11"
@@ -25,13 +25,13 @@ dev = [
 ]
 
 [project.scripts]
-codepack = "codepack.__main__:main"
+magallan = "magallan.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-codepack = ["py.typed"]
+magallan = ["py.typed"]
 
 [tool.ruff]
 target-version = "py311"

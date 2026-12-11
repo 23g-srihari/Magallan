@@ -1,6 +1,6 @@
 """Mid-tier grammar profile matrix fixtures (systems_trait through ml_algebraic)."""
 
-from codepack.domain.contracts import EdgeKind
+from magallan.domain.contracts import EdgeKind
 from tests.matrix_models import LanguageMatrixCase
 
 MID_MATRIX_CASES: dict[str, LanguageMatrixCase] = {
@@ -224,7 +224,7 @@ MID_MATRIX_CASES: dict[str, LanguageMatrixCase] = {
         ((EdgeKind.CALLS, "project"), (EdgeKind.CALLS, "subdir")),
     ),
     "dockerfile": LanguageMatrixCase(
-        'FROM python:3.14-slim\nRUN pip install codepack\nCMD ["codepack"]\n',
+        'FROM python:3.14-slim\nRUN pip install magallan\nCMD ["magallan"]\n',
         (),
         False,
         ((EdgeKind.IMPORTS, "python:3.14-slim"),),

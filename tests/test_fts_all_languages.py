@@ -1,14 +1,14 @@
-"""Exhaustive end-to-end FTS5 verification across all 118 registered CodePack languages."""
+"""Exhaustive end-to-end FTS5 verification across all 118 registered Magallan languages."""
 
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from codepack.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
-from codepack.adapters.storage import SqliteIndexStore
-from codepack.domain.indexing import build_fts_query_plan
-from codepack.domain.parsing import ALL_LANGUAGE_SPECS, LanguageSpec
+from magallan.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
+from magallan.adapters.storage import SqliteIndexStore
+from magallan.domain.indexing import build_fts_query_plan
+from magallan.domain.parsing import ALL_LANGUAGE_SPECS, LanguageSpec
 from tests.test_all_languages_matrix import LANGUAGE_CASES
 
 FIXED_NOW = datetime(2026, 12, 6, 12, 0, 0, tzinfo=UTC)

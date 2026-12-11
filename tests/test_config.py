@@ -1,23 +1,24 @@
-"""Exhaustive unit and edge-case tests for CodePack central settings."""
+"""Exhaustive unit and edge-case tests for Magallan central settings."""
 
 from datetime import UTC
 
 import pytest
 from pydantic import ValidationError
 
-from codepack import (
-    CodePackError,
-    CodePackSettings,
+from magallan import (
     ConfigurationError,
+    MagallanError,
+    MagallanSettings,
     load_settings,
     utc_now,
 )
-from codepack.config import (
+from magallan.config import (
     DEFAULT_BUSY_TIMEOUT_MS,
     DEFAULT_DB_RELATIVE_PATH,
     DEFAULT_DEBOUNCE_MS,
     DEFAULT_EMBEDDING_BATCH_SIZE,
     DEFAULT_EMBEDDING_DIM,
+    DEFAULT_EMBEDDING_MAX_CHARS,
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_IVF_THRESHOLD_CHUNKS,
     DEFAULT_MAX_FILE_BYTES,
@@ -39,8 +40,9 @@ def test_default_settings_match_named_constants() -> None:
     assert settings.debounce_ms == DEFAULT_DEBOUNCE_MS
     assert settings.embedding_model == DEFAULT_EMBEDDING_MODEL
     assert settings.embedding_dim == DEFAULT_EMBEDDING_DIM
-    assert settings.embedding_batch_size == DEFAULT_EMBEDDING_BATCH_SIZE
-    assert settings.onnx_threads == DEFAULT_ONNX_THREADS
+    assert settings.embedding_batch_size == DEFAULT_EMBEDDING_BATCH_SIZE == 4
+    assert settings.embedding_max_chars == DEFAULT_EMBEDDING_MAX_CHARS == 400
+    assert settings.onnx_threads == DEFAULT_ONNX_THREADS == 2
     assert settings.reranker_model == DEFAULT_RERANKER_MODEL
     assert settings.rerank_top_k == DEFAULT_RERANK_TOP_K
     assert settings.rerank_max_tokens == DEFAULT_RERANK_MAX_TOKENS
@@ -49,7 +51,7 @@ def test_default_settings_match_named_constants() -> None:
 
 
 def test_settings_are_frozen_and_forbid_mutation() -> None:
-    settings = CodePackSettings()
+    settings = MagallanSettings()
     with pytest.raises(ValidationError):
         settings.max_tokens = 1500
 
@@ -57,7 +59,7 @@ def test_settings_are_frozen_and_forbid_mutation() -> None:
 def test_load_settings_rejects_unknown_fields() -> None:
     with pytest.raises(ConfigurationError) as exc_info:
         load_settings({"unknown_flag": True})
-    assert isinstance(exc_info.value, CodePackError)
+    assert isinstance(exc_info.value, MagallanError)
 
 
 @pytest.mark.parametrize(
@@ -73,10 +75,15 @@ def test_load_settings_rejects_unknown_fields() -> None:
         ("busy_timeout_ms", 99),
         ("debounce_ms", 19),
         ("embedding_dim", 0),
+        ("embedding_dim", 385),
         ("embedding_batch_size", 0),
         ("embedding_batch_size", 129),
+        ("embedding_batch_size", True),
+        ("embedding_max_chars", 63),
+        ("embedding_max_chars", False),
         ("onnx_threads", 0),
         ("onnx_threads", 9),
+        ("onnx_threads", True),
         ("rerank_top_k", 0),
         ("rerank_top_k", 101),
         ("rerank_max_tokens", 15),
@@ -107,7 +114,7 @@ def test_blank_string_fields_are_rejected(field_name: str, blank_text: str) -> N
         "C:\\temp\\index.db",
         "D:index.db",
         "../outside.db",
-        ".codepack/../../outside.db",
+        ".magallan/../../outside.db",
         "\\\\server\\share\\index.db",
     ],
 )
@@ -117,8 +124,8 @@ def test_unsafe_db_relative_paths_are_rejected(unsafe_path: str) -> None:
 
 
 def test_windows_relative_db_path_normalizes_to_posix() -> None:
-    settings = load_settings({"db_relative_path": ".codepack\\custom\\index.db"})
-    assert settings.db_relative_path == ".codepack/custom/index.db"
+    settings = load_settings({"db_relative_path": ".magallan\\custom\\index.db"})
+    assert settings.db_relative_path == ".magallan/custom/index.db"
 
 
 def test_load_settings_applies_valid_overrides() -> None:

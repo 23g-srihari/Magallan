@@ -1,4 +1,4 @@
-"""Machine-enforced architectural and code quality checks for CodePack."""
+"""Machine-enforced architectural and code quality checks for Magallan."""
 
 import ast
 import tomllib

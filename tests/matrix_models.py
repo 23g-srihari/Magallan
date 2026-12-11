@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from codepack.domain.contracts import EdgeKind, SymbolKind
+from magallan.domain.contracts import EdgeKind, SymbolKind
 
 
 @dataclass(frozen=True, slots=True)

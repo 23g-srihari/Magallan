@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from codepack import ConfigurationError, load_settings
-from codepack.adapters.parsing import TreeSitterCodeParser
-from codepack.adapters.tokens import TiktokenCounter
-from codepack.domain.contracts import SymbolKind
-from codepack.domain.parsing import (
+from magallan import ConfigurationError, load_settings
+from magallan.adapters.parsing import TreeSitterCodeParser
+from magallan.adapters.tokens import TiktokenCounter
+from magallan.domain.contracts import SymbolKind
+from magallan.domain.parsing import (
     BodyCollapseSpan,
     merge_collapse_spans,
     render_collapsed_skeleton,

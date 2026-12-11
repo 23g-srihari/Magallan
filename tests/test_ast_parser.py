@@ -5,10 +5,10 @@ from datetime import UTC, datetime
 import pytest
 import tree_sitter_language_pack as tslp
 
-from codepack import ParsingError, load_settings
-from codepack.adapters.parsing import TreeSitterCodeParser
-from codepack.domain.contracts import SymbolKind
-from codepack.domain.parsing import (
+from magallan import ParsingError, load_settings
+from magallan.adapters.parsing import TreeSitterCodeParser
+from magallan.domain.contracts import SymbolKind
+from magallan.domain.parsing import (
     ALL_LANGUAGE_SPECS,
     AstBlockSpan,
     LanguageSpec,
@@ -17,7 +17,7 @@ from codepack.domain.parsing import (
     group_ast_subblocks,
     strip_python_string_quotes,
 )
-from codepack.ports import CodeParser
+from magallan.ports import CodeParser
 
 SAMPLE_COMMENT_LINES_BY_PREFIX: dict[str, tuple[str, str]] = {
     "#": ("## Verify token signature", "Verify token signature"),

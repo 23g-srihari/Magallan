@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from codepack.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
-from codepack.adapters.storage import SqliteIndexStore, sqlite_files
-from codepack.domain.contracts import (
+from magallan.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
+from magallan.adapters.storage import SqliteIndexStore, sqlite_files
+from magallan.domain.contracts import (
     FileSkeleton,
     ParsedFile,
     SymbolChunk,
@@ -16,9 +16,9 @@ from codepack.domain.contracts import (
     build_symbol_id,
     build_symbol_key,
 )
-from codepack.domain.indexing import StoredSymbolSnapshot, plan_file_sync
-from codepack.domain.tokenization import compute_file_hash, compute_symbol_hash
-from codepack.errors import StorageError
+from magallan.domain.indexing import StoredSymbolSnapshot, plan_file_sync
+from magallan.domain.tokenization import compute_file_hash, compute_symbol_hash
+from magallan.errors import StorageError
 
 TIME_T1 = datetime(2026, 12, 6, 11, 0, 0, tzinfo=UTC)
 TIME_T2 = TIME_T1 + timedelta(minutes=5)
@@ -298,7 +298,7 @@ def test_missing_db_reads_unsafe_paths_and_external_delete_recovery(tmp_path: Pa
         assert store.get_file_skeleton("src/a.py") is None
         assert store.get_file_symbols("src/a.py") == ()
         assert store.get_file_edges("src/a.py") == ()
-        assert not (tmp_path / ".codepack").exists()
+        assert not (tmp_path / ".magallan").exists()
 
         for bad_path in ("../secret.py", "/abs/path.py"):
             with pytest.raises(StorageError) as exc_info:

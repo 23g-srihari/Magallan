@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from codepack.domain.tokenization import (
+from magallan.domain.tokenization import (
     compute_file_hash,
     compute_symbol_hash,
     normalize_code_block,

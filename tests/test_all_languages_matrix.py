@@ -4,8 +4,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from codepack.adapters.parsing import TreeSitterCodeParser
-from codepack.domain.parsing import ALL_LANGUAGE_SPECS, LanguageSpec, supported_languages
+from magallan.adapters.parsing import TreeSitterCodeParser
+from magallan.domain.parsing import ALL_LANGUAGE_SPECS, LanguageSpec, supported_languages
 from tests.matrix_cases_core import CORE_MATRIX_CASES
 from tests.matrix_cases_mid import MID_MATRIX_CASES
 from tests.matrix_cases_secondary import SECONDARY_MATRIX_CASES

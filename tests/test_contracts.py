@@ -1,4 +1,4 @@
-"""Exhaustive unit and edge-case tests for immutable CodePack domain contracts."""
+"""Exhaustive unit and edge-case tests for immutable Magallan domain contracts."""
 
 import math
 from datetime import UTC, datetime, timedelta, timezone
@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
 
-from codepack.domain.contracts import (
+from magallan.domain.contracts import (
     DependencyEdge,
     EdgeKind,
     FileSkeleton,
@@ -24,7 +24,7 @@ LOWER_SAMPLE_DIGEST = "a" * 64
 
 
 def _make_symbol_chunk(
-    file_path: str = "src/codepack/auth.py",
+    file_path: str = "src/magallan/auth.py",
     start_line: int = 10,
     end_line: int = 25,
     token_count: int = 42,
@@ -47,7 +47,7 @@ def _make_symbol_chunk(
 
 
 def _make_file_skeleton(
-    file_path: str = "src/codepack/auth.py",
+    file_path: str = "src/magallan/auth.py",
     skeleton_text: str = "class AuthService:\n    def login(self, username: str) -> bool: ...",
     line_count: int = 25,
     token_count: int = 18,
@@ -67,7 +67,7 @@ def _make_file_skeleton(
     ("raw_path", "expected_path"),
     [
         ("src/app.py", "src/app.py"),
-        ("src\\codepack\\config.py", "src/codepack/config.py"),
+        ("src\\magallan\\config.py", "src/magallan/config.py"),
         ("./src//nested/./main.py", "src/nested/main.py"),
         (".\\src\\nested\\main.py", "src/nested/main.py"),
         (".gitignore", ".gitignore"),
@@ -118,8 +118,8 @@ def test_build_symbol_id_is_line_shift_immune_and_handles_overloads() -> None:
 
 
 def test_symbol_chunk_normalizes_language_hash_and_forbids_mutation() -> None:
-    chunk = _make_symbol_chunk(file_path="src\\codepack\\auth.py")
-    assert chunk.file_path == "src/codepack/auth.py"
+    chunk = _make_symbol_chunk(file_path="src\\magallan\\auth.py")
+    assert chunk.file_path == "src/magallan/auth.py"
     assert chunk.language == "python"
     assert chunk.content_hash == LOWER_SAMPLE_DIGEST
     with pytest.raises(ValidationError):

@@ -6,11 +6,11 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from codepack import (
-    CodePackError,
+from magallan import (
     ConfigurationError,
     EncodingError,
     LimitExceededError,
+    MagallanError,
     McpToolError,
     ModelUnavailableError,
     ParsingError,
@@ -19,8 +19,8 @@ from codepack import (
     UnsupportedLanguageError,
     load_settings,
 )
-from codepack.adapters.tokens import TiktokenCounter
-from codepack.domain.contracts import (
+from magallan.adapters.tokens import TiktokenCounter
+from magallan.domain.contracts import (
     DependencyEdge,
     EdgeKind,
     FileSkeleton,
@@ -36,8 +36,8 @@ from codepack.domain.contracts import (
     canonical_repo_path,
     normalize_repo_path,
 )
-from codepack.domain.parsing import AstBlockSpan, group_ast_subblocks
-from codepack.domain.tokenization import FastTokenEstimator
+from magallan.domain.parsing import AstBlockSpan, group_ast_subblocks
+from magallan.domain.tokenization import FastTokenEstimator
 
 SAMPLE_DIGEST = "b" * 64
 
@@ -46,7 +46,7 @@ def test_typed_error_hierarchy_carries_code_context_and_retryable() -> None:
     """Instantiate domain error subclasses with context -> expect stable metadata."""
     err = EncodingError("Bad UTF-16 payload", context={"file_path": "a.ps1"}, retryable=False)
     assert isinstance(err, ParsingError)
-    assert isinstance(err, CodePackError)
+    assert isinstance(err, MagallanError)
     assert err.code == "encoding_error"
     assert err.context == {"file_path": "a.ps1"}
     assert err.retryable is False
@@ -64,8 +64,8 @@ def test_typed_error_hierarchy_carries_code_context_and_retryable() -> None:
         {"db_relative_path": "."},
         {"db_relative_path": "./"},
         {"db_relative_path": ".\\"},
-        {"db_relative_path": ".codepack/"},
-        {"db_relative_path": ".codepack/index.db\n"},
+        {"db_relative_path": ".magallan/"},
+        {"db_relative_path": ".magallan/index.db\n"},
         {"token_encoding": "cl100k\x00base"},
         {"max_tokens": 256, "symbol_max_tokens": 400},
         {"max_tokens": 512, "skeleton_max_tokens": 1000},

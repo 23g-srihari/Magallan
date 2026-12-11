@@ -9,7 +9,7 @@ from typing import cast
 import pytest
 from pydantic import ValidationError
 
-from codepack.domain.contracts import (
+from magallan.domain.contracts import (
     EdgeKind,
     FileSkeleton,
     ParsedFile,
@@ -17,7 +17,7 @@ from codepack.domain.contracts import (
     SymbolKind,
     build_symbol_id,
 )
-from codepack.domain.parsing import (
+from magallan.domain.parsing import (
     ALL_LANGUAGE_SPECS,
     COMPOUND_EXTENSION_TO_LANGUAGE,
     EXTENSION_TO_LANGUAGE,
@@ -30,7 +30,7 @@ from codepack.domain.parsing import (
     get_language_spec,
     supported_languages,
 )
-from codepack.ports import CodeParser
+from magallan.ports import CodeParser
 
 
 class _StubParser:

@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from codepack.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
-from codepack.adapters.storage import SqliteIndexStore, SqliteVectorIndex
-from codepack.config import load_settings
-from codepack.domain.contracts import IndexStatusReason, SymbolVectorInput
-from codepack.errors import StorageError
+from magallan.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
+from magallan.adapters.storage import SqliteIndexStore, SqliteVectorIndex
+from magallan.config import load_settings
+from magallan.domain.contracts import IndexStatusReason, SymbolVectorInput
+from magallan.errors import StorageError
 
 TIME_T1 = datetime(2026, 12, 6, 14, 0, 0, tzinfo=UTC)
 TIME_T2 = TIME_T1 + timedelta(minutes=5)
@@ -80,7 +80,7 @@ def test_missing_empty_db_bad_limits_and_oversample_above_count(tmp_path: Path) 
         assert vec_index.count_embedded_vectors() == 0
         assert vec_index.list_unembedded_symbol_ids() == ()
         assert vec_index.search_vectors(query_vec, limit=20) == ()
-        assert not (tmp_path / ".codepack").exists()
+        assert not (tmp_path / ".magallan").exists()
 
         parsed = TreeSitterCodeParser().parse_file(
             "src/a.py", b"def f1(): return 1\ndef f2(): return 2\n", TIME_T1

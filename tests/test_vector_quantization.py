@@ -9,15 +9,15 @@ from pathlib import Path
 import pytest
 import sqlite_vec
 
-from codepack.adapters.storage import SqliteVectorIndex
-from codepack.config import ConfigurationError, load_settings
-from codepack.domain.contracts import QuantizedVectorPair, SymbolVectorInput, VectorSearchHit
-from codepack.domain.retrieval import (
+from magallan.adapters.storage import SqliteVectorIndex
+from magallan.config import ConfigurationError, load_settings
+from magallan.domain.contracts import QuantizedVectorPair, SymbolVectorInput, VectorSearchHit
+from magallan.domain.retrieval import (
     clamp_cosine_similarity,
     quantize_float_vector,
     validate_and_normalize_vector,
 )
-from codepack.ports import VectorIndex
+from magallan.ports import VectorIndex
 
 
 def _dot_cosine(vec_a: tuple[float, ...], vec_b: tuple[float, ...]) -> float:

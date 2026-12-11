@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from codepack import ParsingError
-from codepack.adapters.parsing import TreeSitterCodeParser
-from codepack.domain.contracts import EdgeKind, SymbolKind
-from codepack.domain.parsing import detect_language
-from codepack.domain.tokenization import compute_symbol_hash
+from magallan import ParsingError
+from magallan.adapters.parsing import TreeSitterCodeParser
+from magallan.domain.contracts import EdgeKind, SymbolKind
+from magallan.domain.parsing import detect_language
+from magallan.domain.tokenization import compute_symbol_hash
 
 FIXED_TIMESTAMP = datetime(2026, 4, 1, 9, 0, tzinfo=UTC)
 
@@ -149,7 +149,7 @@ def test_python_uppercase_constants_and_java_package_noise_exclusion() -> None:
 def test_structured_markup_and_query_files_use_accurate_symbol_kinds() -> None:
     """Classify Markdown headings, CSS rules, SQL tables, and TOML/YAML/JSON keys accurately."""
     parser = TreeSitterCodeParser()
-    md_parsed = parser.parse_file("README.md", b"# CodePack\n## Design\n", FIXED_TIMESTAMP)
+    md_parsed = parser.parse_file("README.md", b"# Magallan\n## Design\n", FIXED_TIMESTAMP)
     assert [s.kind for s in md_parsed.symbols] == [SymbolKind.HEADING, SymbolKind.HEADING]
 
     css_parsed = parser.parse_file("styles.css", b".btn { color: red; }\n", FIXED_TIMESTAMP)

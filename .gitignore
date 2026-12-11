@@ -9,8 +9,8 @@
 *credentials*.json
 *secrets*.json
 
-# CodePack Local Index & Databases
-.codepack/
+# Magallan Local Index & Databases
+.magallan/
 *.db
 *.db-wal
 *.db-shm

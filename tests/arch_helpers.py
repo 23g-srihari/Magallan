@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-SOURCE_ROOT = PROJECT_ROOT / "src" / "codepack"
+SOURCE_ROOT = PROJECT_ROOT / "src" / "magallan"
 TESTS_ROOT = PROJECT_ROOT / "tests"
 
 MAX_DOCSTRING_LINES = 5

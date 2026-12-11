@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from codepack import load_settings
-from codepack.adapters.parsing import TreeSitterCodeParser
-from codepack.adapters.tokens import TiktokenCounter
-from codepack.domain.parsing import build_minified_shield_text, is_minified_source
-from codepack.domain.tokenization import FastTokenEstimator, compute_file_hash
+from magallan import load_settings
+from magallan.adapters.parsing import TreeSitterCodeParser
+from magallan.adapters.tokens import TiktokenCounter
+from magallan.domain.parsing import build_minified_shield_text, is_minified_source
+from magallan.domain.tokenization import FastTokenEstimator, compute_file_hash
 
 FIXED_TIMESTAMP = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
 
@@ -18,12 +18,12 @@ FIXED_TIMESTAMP = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
     [
         (
             "deploy/config.yaml",
-            b"service:\n  name: codepack\n  port: 8080\n  retries: 3\n",
+            b"service:\n  name: magallan\n  port: 8080\n  retries: 3\n",
             "port: 8080",
         ),
         (
             "package.json",
-            b'{\n  "name": "codepack",\n  "scripts": {\n    "test": "pytest"\n  }\n}\n',
+            b'{\n  "name": "magallan",\n  "scripts": {\n    "test": "pytest"\n  }\n}\n',
             '"test": "pytest"',
         ),
         (
@@ -149,7 +149,7 @@ def test_minified_shield_distinguishes_normal_long_svg_line_from_real_bundles() 
     normal_parsed = TreeSitterCodeParser().parse_file(
         "icons.py", normal_file_with_svg, FIXED_TIMESTAMP
     )
-    assert "[CodePack minified-file shield]" not in normal_parsed.file_skeleton.skeleton_text
+    assert "[Magallan minified-file shield]" not in normal_parsed.file_skeleton.skeleton_text
     assert "def helper_0() -> int: ..." in normal_parsed.file_skeleton.skeleton_text
 
     single_line_bundle = b"\xef\xbb\xbffunction a(n){return n+1};" + (b"x=x+1;" * 500)
@@ -158,14 +158,14 @@ def test_minified_shield_distinguishes_normal_long_svg_line_from_real_bundles() 
         "dist/app.min.js", single_line_bundle, FIXED_TIMESTAMP
     )
     bundle_text = bundle_parsed.file_skeleton.skeleton_text
-    assert bundle_text.startswith("// [CodePack minified-file shield]")
+    assert bundle_text.startswith("// [Magallan minified-file shield]")
     assert "\ufeff" not in bundle_text
     assert len(bundle_text) < 400
 
     dense_multiline_bundle = b"\n".join((b"const v=1;" * 100) for _ in range(5))
     assert is_minified_source(dense_multiline_bundle) is True
     assert build_minified_shield_text(b"\xef\xbb\xbf   ", 1) == (
-        "// [CodePack minified-file shield] 3 bytes across 1 lines."
+        "// [Magallan minified-file shield] 3 bytes across 1 lines."
     )
 
 

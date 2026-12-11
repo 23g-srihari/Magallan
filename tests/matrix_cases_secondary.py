@@ -1,6 +1,6 @@
 """Secondary grammar profile matrix fixtures (sexp_lisp through markup_config)."""
 
-from codepack.domain.contracts import EdgeKind, SymbolKind
+from magallan.domain.contracts import EdgeKind, SymbolKind
 from tests.matrix_models import LanguageMatrixCase
 
 SECONDARY_MATRIX_CASES: dict[str, LanguageMatrixCase] = {
@@ -265,22 +265,22 @@ SECONDARY_MATRIX_CASES: dict[str, LanguageMatrixCase] = {
         False,
     ),
     "yaml": LanguageMatrixCase(
-        "service:\n  name: codepack\n  port: 8080\n",
+        "service:\n  name: magallan\n  port: 8080\n",
         ("service", "service.name", "service.port"),
         forbidden_kinds=(SymbolKind.CLASS, SymbolKind.FUNCTION),
     ),
     "toml": LanguageMatrixCase(
-        '[service]\nname = "codepack"\n',
+        '[service]\nname = "magallan"\n',
         ("service", "service.name"),
         forbidden_kinds=(SymbolKind.CLASS, SymbolKind.FUNCTION),
     ),
     "json": LanguageMatrixCase(
-        '{"service": {"name": "codepack"}}',
+        '{"service": {"name": "magallan"}}',
         ("service", "service.name"),
         forbidden_kinds=(SymbolKind.CLASS, SymbolKind.FUNCTION),
     ),
-    "json5": LanguageMatrixCase("{service: {name: 'codepack'}}\n"),
-    "jsonc": LanguageMatrixCase('{\n  // comment\n  "name": "codepack"\n}\n'),
+    "json5": LanguageMatrixCase("{service: {name: 'magallan'}}\n"),
+    "jsonc": LanguageMatrixCase('{\n  // comment\n  "name": "magallan"\n}\n'),
     "hcl": LanguageMatrixCase(
         'resource "aws_s3_bucket" "app" {\n  bucket = "my-app"\n}\n', ("resource",)
     ),
@@ -311,8 +311,8 @@ SECONDARY_MATRIX_CASES: dict[str, LanguageMatrixCase] = {
     ),
     "scss": LanguageMatrixCase('@import "vars";\n@mixin box($p) { padding: $p; }\n', ("box",)),
     "markdown": LanguageMatrixCase(
-        "# CodePack\n\n## Architecture\n\nAST engine.\n",
-        ("CodePack", "Architecture"),
+        "# Magallan\n\n## Architecture\n\nAST engine.\n",
+        ("Magallan", "Architecture"),
         forbidden_kinds=(SymbolKind.FUNCTION, SymbolKind.CLASS),
     ),
     "rst": LanguageMatrixCase("Title\n=====\n\nSection\n-------\n\nBody.\n"),

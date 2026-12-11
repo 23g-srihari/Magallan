@@ -5,11 +5,11 @@ import time
 import pytest
 import tiktoken
 
-from codepack import CodePackError, ConfigurationError, TokenizationError, load_settings
-from codepack.adapters.tokens import TiktokenCounter
-from codepack.adapters.tokens.tiktoken_counter import _load_cached_encoding
-from codepack.domain.tokenization import FastTokenEstimator, estimate_tokens_fast
-from codepack.ports import TokenCounter
+from magallan import ConfigurationError, MagallanError, TokenizationError, load_settings
+from magallan.adapters.tokens import TiktokenCounter
+from magallan.adapters.tokens.tiktoken_counter import _load_cached_encoding
+from magallan.domain.tokenization import FastTokenEstimator, estimate_tokens_fast
+from magallan.ports import TokenCounter
 
 
 def test_counters_implement_token_counter_protocol() -> None:
@@ -78,7 +78,7 @@ def test_unknown_or_blank_encoding_raises_tokenization_error(bad_encoding: str) 
     """Initialize TiktokenCounter with blank or unknown encoding -> expect TokenizationError."""
     with pytest.raises(TokenizationError) as exc_info:
         TiktokenCounter(bad_encoding)
-    assert isinstance(exc_info.value, CodePackError)
+    assert isinstance(exc_info.value, MagallanError)
 
 
 def test_tiktoken_counter_handles_special_token_literals_safely() -> None:

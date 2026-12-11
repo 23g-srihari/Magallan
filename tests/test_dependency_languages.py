@@ -2,10 +2,10 @@
 
 from datetime import UTC, datetime
 
-from codepack.adapters.parsing import TreeSitterCodeParser
-from codepack.adapters.parsing.dependency_extractor import MAX_EDGES_PER_FILE
-from codepack.domain.contracts import DependencyEdge, EdgeKind
-from codepack.domain.parsing import MODULE_SCOPE_NAME
+from magallan.adapters.parsing import TreeSitterCodeParser
+from magallan.adapters.parsing.dependency_extractor import MAX_EDGES_PER_FILE
+from magallan.domain.contracts import DependencyEdge, EdgeKind
+from magallan.domain.parsing import MODULE_SCOPE_NAME
 
 FIXED_TIMESTAMP = datetime(2026, 2, 10, 12, 0, tzinfo=UTC)
 

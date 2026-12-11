@@ -1,6 +1,6 @@
 """Core grammar profile matrix fixtures (indent_block through go_package)."""
 
-from codepack.domain.contracts import EdgeKind
+from magallan.domain.contracts import EdgeKind
 from tests.matrix_models import LanguageMatrixCase
 
 CORE_MATRIX_CASES: dict[str, LanguageMatrixCase] = {

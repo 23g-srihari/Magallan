@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from codepack.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
-from codepack.adapters.storage import SqliteIndexStore
-from codepack.domain.indexing import build_fts_query_plan
+from magallan.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
+from magallan.adapters.storage import SqliteIndexStore
+from magallan.domain.indexing import build_fts_query_plan
 
 TIME_T1 = datetime(2026, 12, 6, 12, 0, 0, tzinfo=UTC)
 TIME_T2 = TIME_T1 + timedelta(minutes=5)
@@ -187,7 +187,7 @@ def test_missing_db_bad_limits_and_large_symbol_batch_chunking(tmp_path: Path) -
         assert store.search_symbols_fts("anything") == ()
         assert store.search_skeletons_fts("anything") == ()
         assert store.find_code_locations("anything") == ()
-        assert not (tmp_path / ".codepack").exists()
+        assert not (tmp_path / ".magallan").exists()
 
         for bad_limit in (0, -5, True):
             with pytest.raises(ValueError, match="limit"):

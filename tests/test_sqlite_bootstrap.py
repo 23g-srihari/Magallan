@@ -8,16 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from codepack.adapters.storage import SCHEMA_VERSION, SqliteIndexStore
-from codepack.adapters.storage.schema import (
+from magallan.adapters.storage import SCHEMA_VERSION, SqliteIndexStore
+from magallan.adapters.storage.schema import (
     META_LAST_SYNCED_AT_KEY,
     META_SCHEMA_VERSION_KEY,
     REQUIRED_TABLES,
 )
-from codepack.config import CodePackSettings, ConfigurationError, load_settings
-from codepack.domain.contracts import IndexStatusReason
-from codepack.errors import StorageError
-from codepack.ports import IndexStore
+from magallan.config import ConfigurationError, MagallanSettings, load_settings
+from magallan.domain.contracts import IndexStatusReason
+from magallan.errors import StorageError
+from magallan.ports import IndexStore
 
 FIXED_UTC_NOW = datetime(2026, 12, 6, 10, 0, 0, tzinfo=UTC)
 DIGEST_A = "a" * 64
@@ -93,7 +93,7 @@ def test_store_protocol_and_readonly_health_on_missing_db(tmp_path: Path) -> Non
         assert state.db_exists is False
         assert state.is_healthy is False
         assert state.status_reason == IndexStatusReason.MISSING
-        assert not (tmp_path / ".codepack").exists()
+        assert not (tmp_path / ".magallan").exists()
 
 
 def test_bootstrap_creates_schema_indexes_and_wal_pragmas(tmp_path: Path) -> None:
@@ -209,7 +209,7 @@ def test_bootstrap_recovers_corrupt_databases_cleanly(
         healed = store.bootstrap()
         assert healed.is_healthy is True
         assert healed.status_reason == IndexStatusReason.RECOVERED_CORRUPT_DB
-        assert any("Rebuilding CodePack index database" in rec.message for rec in caplog.records)
+        assert any("Rebuilding Magallan index database" in rec.message for rec in caplog.records)
 
 
 @pytest.mark.parametrize("bad_version", ["0", "999", "not_an_int"])
@@ -238,7 +238,7 @@ def test_bootstrap_rebuilds_on_schema_version_mismatch(
         assert rebuilt.is_healthy is True
         assert rebuilt.total_files == 0
         assert rebuilt.status_reason == IndexStatusReason.REBUILT_SCHEMA_MISMATCH
-        assert "Rebuilding CodePack index database" in caplog.text
+        assert "Rebuilding Magallan index database" in caplog.text
 
 
 def test_bootstrap_cleans_orphaned_wal_when_db_deleted(tmp_path: Path) -> None:
@@ -260,7 +260,7 @@ def test_store_rejects_naive_clock_missing_root_and_directory_collisions(tmp_pat
     """Reject missing root, naive clock, DB dir collision, and bad RAM caps -> raised errors."""
     with pytest.raises(StorageError, match="does not exist"):
         SqliteIndexStore(tmp_path / "missing_workspace")
-    (tmp_path / ".codepack" / "index.db").mkdir(parents=True)
+    (tmp_path / ".magallan" / "index.db").mkdir(parents=True)
     with pytest.raises(StorageError, match="directory"):
         SqliteIndexStore(tmp_path)
     clean_root = tmp_path / "clean_repo"
@@ -276,7 +276,7 @@ def test_store_rejects_naive_clock_missing_root_and_directory_collisions(tmp_pat
     ):
         with pytest.raises(ConfigurationError):
             load_settings(bad_override)
-    assert CodePackSettings().sqlite_cache_kib == 16_384
+    assert MagallanSettings().sqlite_cache_kib == 16_384
     assert load_settings({"sqlite_mmap_bytes": 0}).sqlite_mmap_bytes == 0
 
 
@@ -285,7 +285,7 @@ def test_bootstrap_raises_retryable_error_when_corrupt_db_cannot_unlink(
 ) -> None:
     """Simulate Windows lock blocking corrupt DB removal -> StorageError with retryable=True."""
     with SqliteIndexStore(tmp_path, clock=_fixed_clock) as store:
-        (tmp_path / ".codepack").mkdir(parents=True)
+        (tmp_path / ".magallan").mkdir(parents=True)
         store.db_path.write_bytes(b"broken")
 
         def _blocked_unlink(self_path: Path, missing_ok: bool = False) -> None:
@@ -313,9 +313,9 @@ def test_store_supports_unicode_spaces_and_blocks_workspace_escapes(
     outside_db = tmp_path / "outside.db"
     outside_db.write_bytes(b"")
     escape_root = tmp_path / "escape_repo"
-    (escape_root / ".codepack").mkdir(parents=True)
+    (escape_root / ".magallan").mkdir(parents=True)
     try:
-        os.symlink(outside_db, escape_root / ".codepack" / "index.db")
+        os.symlink(outside_db, escape_root / ".magallan" / "index.db")
     except (OSError, NotImplementedError):
         original_resolve = Path.resolve
 

@@ -5,12 +5,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from codepack import EncodingError, ParsingError, UnsupportedLanguageError, load_settings
-from codepack.adapters.parsing import TreeSitterCodeParser
-from codepack.adapters.parsing.dependency_extractor import MAX_EDGES_PER_FILE
-from codepack.adapters.parsing.tree_sitter_parser import MAX_SYMBOLS_PER_FILE
-from codepack.adapters.tokens import TiktokenCounter
-from codepack.domain.contracts import EdgeKind
+from magallan import EncodingError, ParsingError, UnsupportedLanguageError, load_settings
+from magallan.adapters.parsing import TreeSitterCodeParser
+from magallan.adapters.parsing.dependency_extractor import MAX_EDGES_PER_FILE
+from magallan.adapters.parsing.tree_sitter_parser import MAX_SYMBOLS_PER_FILE
+from magallan.adapters.tokens import TiktokenCounter
+from magallan.domain.contracts import EdgeKind
 
 FIXED_NOW = datetime(2026, 12, 5, 10, 0, tzinfo=UTC)
 
@@ -102,7 +102,7 @@ def test_utf16le_bom_and_binary_zip_mlx_and_shield_prefix_handling() -> None:
 
     minified_py = b"def f(a):\n    return " + b"+".join([b"1"] * 1200)
     min_parsed = TreeSitterCodeParser().parse_file("min.py", minified_py, FIXED_NOW)
-    assert min_parsed.file_skeleton.skeleton_text.startswith("# [CodePack minified-file shield]")
+    assert min_parsed.file_skeleton.skeleton_text.startswith("# [Magallan minified-file shield]")
 
 
 def test_concurrent_thread_pool_parsing_is_thread_safe_and_deterministic() -> None:
