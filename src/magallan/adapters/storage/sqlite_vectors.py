@@ -267,3 +267,23 @@ def fetch_unembedded_symbol_ids(connection: sqlite3.Connection, limit: int) -> t
         (checked_limit,),
     ).fetchall()
     return tuple(str(row[0]) for row in rows)
+
+
+def filter_unembedded_symbol_ids(
+    connection: sqlite3.Connection,
+    symbol_ids: Sequence[str],
+) -> frozenset[str]:
+    """Return subset of candidate symbol_ids whose is_embedded flag is currently 0."""
+    unique_ids = list(dict.fromkeys(sym_id for sym_id in symbol_ids if sym_id))
+    if not unique_ids:
+        return frozenset()
+    unembedded: set[str] = set()
+    for id_batch in _chunked_values(unique_ids):
+        placeholders = ", ".join("?" for _ in id_batch)
+        rows = connection.execute(
+            f"SELECT symbol_id FROM symbols "
+            f"WHERE is_embedded = 0 AND symbol_id IN ({placeholders})",
+            id_batch,
+        ).fetchall()
+        unembedded.update(str(row[0]) for row in rows)
+    return frozenset(unembedded)

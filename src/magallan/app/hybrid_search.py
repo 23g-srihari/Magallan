@@ -14,6 +14,7 @@ from magallan.domain.contracts import (
 from magallan.domain.retrieval import (
     HybridCandidateScore,
     analyze_query_terms,
+    apply_partial_index_fairness,
     finalize_hybrid_hits,
     format_symbol_embedding_text,
     fuse_hybrid_candidates,
@@ -82,8 +83,21 @@ class HybridSearchService:
             symbols_by_id,
             self._settings.rrf_k,
         )
+        has_semantic_vectors = bool(vector_hits)
+        if has_semantic_vectors:
+            unembedded_ids = self._vector_index.filter_unembedded_ids(list(symbols_by_id))
+            fused = apply_partial_index_fairness(
+                fused,
+                unembedded_ids,
+                has_semantic_vectors=True,
+            )
         rerank_results = self._run_rerank(clean_query, fused, use_rerank=use_rerank)
-        final_hits = finalize_hybrid_hits(fused, rerank_results, query_terms.is_identifier_like)
+        final_hits = finalize_hybrid_hits(
+            fused,
+            rerank_results,
+            query_terms.is_identifier_like,
+            has_semantic_vectors=has_semantic_vectors,
+        )
         return final_hits[:checked_limit]
 
     def _run_semantic_search(

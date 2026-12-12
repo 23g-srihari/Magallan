@@ -166,7 +166,11 @@ def test_adapter_protocol_lazy_init_safe_cache_top_k_cap_and_close(tmp_path: Pat
         return backend
 
     default_adapter = FlashRankAdapter(model_factory=_capture_default)
-    default_adapter.rerank("jwt token", candidates[:1])
+    assert default_adapter.max_tokens == 192
+    long_cands = [_candidate(f"c::{i}", f"candidate body {i} " + ("x" * 700)) for i in range(18)]
+    default_adapter.rerank("candidate body", long_cands)
+    assert len(backend.requests[-1][1]) == 15
+    assert all(len(entry["text"]) <= 600 for entry in backend.requests[-1][1])
     default_cache = Path(captured_kwargs[-1]["cache_dir"])
     assert default_cache != Path("/tmp")
     assert Path(tempfile.gettempdir()).resolve() in default_cache.parents
@@ -248,7 +252,7 @@ def test_offline_missing_partial_corrupt_and_invalid_settings_errors(tmp_path: P
 
 
 def test_concurrent_singleton_init_shared_registry_and_context_manager() -> None:
-    """Serialize parallel model initialization to 1 load and manage shared singletons cleanly."""
+    """Serialize parallel initialization and isolate singletons by top_k/max_chars/tokens."""
     init_count = 0
     count_lock = threading.Lock()
     backend = FakeRankerBackend()
@@ -283,9 +287,13 @@ def test_concurrent_singleton_init_shared_registry_and_context_manager() -> None
     assert len(results_by_thread) == 4
 
     clear_shared_rerankers()
-    first = get_shared_reranker(load_settings({"rerank_max_tokens": 256}))
-    second = get_shared_reranker(load_settings({"rerank_max_tokens": 256}))
-    third = get_shared_reranker(load_settings({"rerank_max_tokens": 128}))
+    first = get_shared_reranker(load_settings({"rerank_max_tokens": 192, "rerank_top_k": 15}))
+    second = get_shared_reranker(load_settings({"rerank_max_tokens": 192, "rerank_top_k": 15}))
+    diff_tokens = get_shared_reranker(load_settings({"rerank_max_tokens": 128, "rerank_top_k": 15}))
+    diff_top_k = get_shared_reranker(load_settings({"rerank_max_tokens": 192, "rerank_top_k": 10}))
+    diff_chars = get_shared_reranker(load_settings({"rerank_max_chars": 300, "rerank_top_k": 15}))
     assert first is second
-    assert first is not third
+    assert first is not diff_tokens
+    assert first is not diff_top_k
+    assert first is not diff_chars
     clear_shared_rerankers()

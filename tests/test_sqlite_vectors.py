@@ -195,16 +195,20 @@ def test_line_shift_keeps_vector_while_edit_rename_and_delete_purge_vec0(tmp_pat
 
 
 def test_stale_symbol_race_explicit_delete_and_460_symbol_chunking(tmp_path: Path) -> None:
-    """Skip deleted symbol IDs without orphans, delete vectors explicitly, and chunk >400 rows."""
+    """Skip stale IDs, delete/filter >400 unembedded chunk batches cleanly, and check flags."""
     settings = load_settings({"embedding_dim": 16})
     many_lines = "\n".join(f"def fn_{idx}(): return {idx}" for idx in range(460)) + "\n"
     parsed = TreeSitterCodeParser().parse_file("src/many.py", many_lines.encode(), TIME_T1)
+    all_ids = [f"src/many.py::fn_{idx}" for idx in range(460)]
 
     with (
         SqliteIndexStore(tmp_path, settings=settings, clock=lambda: TIME_T1) as store,
         SqliteVectorIndex(tmp_path, settings=settings) as vec_index,
     ):
+        assert vec_index.filter_unembedded_ids([]) == frozenset()
+        assert vec_index.filter_unembedded_ids(["src/missing.py::none"]) == frozenset()
         store.upsert_parsed_file(parsed)
+        assert len(vec_index.filter_unembedded_ids([*all_ids, *all_ids[:5], "", "ghost"])) == 460
         records = [
             SymbolVectorInput(
                 symbol_id=f"src/many.py::fn_{idx}",
@@ -216,12 +220,12 @@ def test_stale_symbol_race_explicit_delete_and_460_symbol_chunking(tmp_path: Pat
                 symbol_id="src/gone.py::deleted_fn", values=_basis_vector(16, {0: 1.0})
             )
         ]
-        stored = vec_index.upsert_vectors(records)
-        assert stored == 460
-        assert vec_index.count_embedded_vectors() == 460
-
-        deleted = vec_index.delete_vectors(["src/many.py::fn_0", "src/many.py::fn_455"])
-        assert deleted == 2
+        assert vec_index.upsert_vectors(records) == 460
+        assert vec_index.filter_unembedded_ids(all_ids) == frozenset()
+        assert vec_index.delete_vectors(["src/many.py::fn_0", "src/many.py::fn_455"]) == 2
+        assert vec_index.filter_unembedded_ids(all_ids) == frozenset(
+            {"src/many.py::fn_0", "src/many.py::fn_455"}
+        )
         assert vec_index.count_embedded_vectors() == 458
         assert store.health().embedded_symbols == 458
         assert store._connection is not None
@@ -231,7 +235,7 @@ def test_stale_symbol_race_explicit_delete_and_460_symbol_chunking(tmp_path: Pat
             ).fetchone()[0]
             == 1
         )
-        assert vec_index.delete_vectors([f"src/many.py::fn_{idx}" for idx in range(460)]) == 458
+        assert vec_index.delete_vectors(all_ids) == 458
         assert vec_index.count_embedded_vectors() == 0
 
 

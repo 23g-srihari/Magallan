@@ -16,6 +16,7 @@ from magallan.adapters.storage.sqlite_vectors import (
     count_vectors,
     delete_symbol_vectors_by_ids,
     fetch_unembedded_symbol_ids,
+    filter_unembedded_symbol_ids,
     search_vectors_two_pass,
     upsert_symbol_vectors_tx,
 )
@@ -134,6 +135,15 @@ class SqliteVectorIndex:
         return self._run_readonly_query(
             lambda conn: fetch_unembedded_symbol_ids(conn, checked_limit),
             default_value=(),
+        )
+
+    def filter_unembedded_ids(self, symbol_ids: Sequence[str]) -> frozenset[str]:
+        """Return candidate symbol_ids whose is_embedded flag is currently 0."""
+        if not symbol_ids:
+            return frozenset()
+        return self._run_readonly_query(
+            lambda conn: filter_unembedded_symbol_ids(conn, symbol_ids),
+            default_value=frozenset(),
         )
 
     def _ensure_healthy_rw_connection(self) -> sqlite3.Connection | None:

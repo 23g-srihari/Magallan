@@ -283,6 +283,7 @@ def get_shared_reranker(settings: MagallanSettings | None = None) -> FlashRankAd
     effective = settings or load_settings()
     cache_key: tuple[object, ...] = (
         effective.reranker_model,
+        effective.rerank_top_k,
         effective.rerank_max_tokens,
         effective.rerank_max_chars,
         effective.reranker_cache_dir,

@@ -1,6 +1,6 @@
-"""Pure RRF fusion, exact symbol boosting, and TinyBERT score blending."""
+"""Pure RRF fusion, partial-index fairness, exact boosting, and TinyBERT blending."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 
 from magallan.domain.contracts import (
     FtsSymbolHit,
@@ -21,10 +21,15 @@ IDENTIFIER_BODY_BONUS = 0.015
 SUBTOKEN_OVERLAP_BONUS = 0.015
 TEST_PATH_SCORE_FACTOR = 0.85
 PARENT_STUB_SCORE_FACTOR = 0.95
-IDENTIFIER_HYBRID_WEIGHT = 0.65
-IDENTIFIER_RERANK_WEIGHT = 0.35
-NL_HYBRID_WEIGHT = 0.45
-NL_RERANK_WEIGHT = 0.55
+PARTIAL_INDEX_FAIRNESS_FACTOR = 0.90
+ID_VECTOR_HYBRID_WEIGHT = 0.70
+ID_VECTOR_RERANK_WEIGHT = 0.30
+ID_INSTANT_HYBRID_WEIGHT = 0.60
+ID_INSTANT_RERANK_WEIGHT = 0.40
+NL_VECTOR_HYBRID_WEIGHT = 0.60
+NL_VECTOR_RERANK_WEIGHT = 0.40
+NL_INSTANT_HYBRID_WEIGHT = 0.35
+NL_INSTANT_RERANK_WEIGHT = 0.65
 EXACT_BLEND_GUARD_BONUS = 0.15
 TAIL_SCORE_CEILING_FACTOR = 0.50
 TEST_QUERY_TOKENS = frozenset({"test", "tests", "spec", "specs", "mock", "mocks", "fixture"})
@@ -141,6 +146,17 @@ def _compute_symbol_boost(
     return boost, exact_hit, factor
 
 
+def _candidate_sort_key(cand: HybridCandidateScore) -> tuple[float, int, float, float, float, str]:
+    return (
+        -cand.pre_rerank_score,
+        -int(cand.has_exact_symbol_match),
+        -cand.rrf_score,
+        -cand.bm25_score,
+        -cand.vector_score,
+        cand.symbol.symbol_id,
+    )
+
+
 def fuse_hybrid_candidates(
     raw_query: str,
     fts_hits: Sequence[FtsSymbolHit],
@@ -185,17 +201,39 @@ def fuse_hybrid_candidates(
                 has_exact_symbol_match=exact_hit,
             )
         )
-    candidates.sort(
-        key=lambda cand: (
-            -cand.pre_rerank_score,
-            -int(cand.has_exact_symbol_match),
-            -cand.rrf_score,
-            -cand.bm25_score,
-            -cand.vector_score,
-            cand.symbol.symbol_id,
-        )
-    )
+    candidates.sort(key=_candidate_sort_key)
     return tuple(candidates)
+
+
+def apply_partial_index_fairness(
+    candidates: Sequence[HybridCandidateScore],
+    unembedded_ids: Set[str],
+    *,
+    has_semantic_vectors: bool = True,
+) -> tuple[HybridCandidateScore, ...]:
+    """Impute missing vector credit for FTS hits still awaiting Phase-2 embedding."""
+    if not candidates or not has_semantic_vectors or not unembedded_ids:
+        return tuple(candidates)
+    adjusted: list[HybridCandidateScore] = []
+    changed = False
+    for cand in candidates:
+        if (
+            cand.symbol.symbol_id in unembedded_ids
+            and cand.bm25_score > 0.0
+            and cand.vector_score == 0.0
+        ):
+            base_score = cand.rrf_score + cand.exact_boost
+            factor = (cand.pre_rerank_score / base_score) if base_score > 0.0 else 1.0
+            fair_rrf = cand.rrf_score * (1.0 + PARTIAL_INDEX_FAIRNESS_FACTOR)
+            fair_pre = (fair_rrf + cand.exact_boost) * factor
+            adjusted.append(cand.model_copy(update={"pre_rerank_score": fair_pre}))
+            changed = True
+        else:
+            adjusted.append(cand)
+    if not changed:
+        return tuple(candidates)
+    adjusted.sort(key=_candidate_sort_key)
+    return tuple(adjusted)
 
 
 def _normalize_rerank_map(rerank_results: Sequence[RerankResult]) -> dict[str, tuple[float, float]]:
@@ -214,10 +252,25 @@ def _normalize_rerank_map(rerank_results: Sequence[RerankResult]) -> dict[str, t
     }
 
 
+def _resolve_blend_weights(
+    is_identifier_query: bool,
+    has_semantic_vectors: bool,
+) -> tuple[float, float]:
+    if is_identifier_query:
+        if has_semantic_vectors:
+            return ID_VECTOR_HYBRID_WEIGHT, ID_VECTOR_RERANK_WEIGHT
+        return ID_INSTANT_HYBRID_WEIGHT, ID_INSTANT_RERANK_WEIGHT
+    if has_semantic_vectors:
+        return NL_VECTOR_HYBRID_WEIGHT, NL_VECTOR_RERANK_WEIGHT
+    return NL_INSTANT_HYBRID_WEIGHT, NL_INSTANT_RERANK_WEIGHT
+
+
 def finalize_hybrid_hits(
     fused_candidates: Sequence[HybridCandidateScore],
     rerank_results: Sequence[RerankResult],
     is_identifier_query: bool,
+    *,
+    has_semantic_vectors: bool = True,
 ) -> tuple[SearchHit, ...]:
     """Blend pre-rerank RRF scores with cross-encoder scores into final SearchHits."""
     if not fused_candidates:
@@ -236,8 +289,7 @@ def finalize_hybrid_hits(
         )
     rerank_map = _normalize_rerank_map(rerank_results)
     max_pre = max(cand.pre_rerank_score for cand in fused_candidates) or 1.0
-    hybrid_w = IDENTIFIER_HYBRID_WEIGHT if is_identifier_query else NL_HYBRID_WEIGHT
-    rerank_w = IDENTIFIER_RERANK_WEIGHT if is_identifier_query else NL_RERANK_WEIGHT
+    hybrid_w, rerank_w = _resolve_blend_weights(is_identifier_query, has_semantic_vectors)
     scored_rows: list[tuple[int, SearchHit]] = []
     min_reranked_score: float | None = None
     for prior_idx, cand in enumerate(fused_candidates):

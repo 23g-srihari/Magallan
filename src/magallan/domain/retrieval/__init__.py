@@ -11,6 +11,7 @@ from magallan.domain.retrieval.hybrid_ranker import (
     HybridCandidateScore,
     QueryMatchTerms,
     analyze_query_terms,
+    apply_partial_index_fairness,
     finalize_hybrid_hits,
     fuse_hybrid_candidates,
 )
@@ -37,6 +38,7 @@ __all__ = [
     "HybridCandidateScore",
     "QueryMatchTerms",
     "analyze_query_terms",
+    "apply_partial_index_fairness",
     "build_ranked_results",
     "clamp_cosine_similarity",
     "finalize_hybrid_hits",
