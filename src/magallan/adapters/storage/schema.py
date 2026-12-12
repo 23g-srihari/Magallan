@@ -125,6 +125,7 @@ SCHEMA_INDEX_STATEMENTS: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_symbols_file_line ON symbols(file_path, start_line)",
     "CREATE INDEX IF NOT EXISTS idx_symbols_key ON symbols(symbol_key)",
     "CREATE INDEX IF NOT EXISTS idx_symbols_name ON symbols(name)",
+    "CREATE INDEX IF NOT EXISTS idx_symbols_qualified_name ON symbols(qualified_name)",
     "CREATE INDEX IF NOT EXISTS idx_symbols_embedded ON symbols(is_embedded)",
     "CREATE INDEX IF NOT EXISTS idx_edges_source_file ON edges(source_file)",
     "CREATE INDEX IF NOT EXISTS idx_edges_target_file ON edges(target_file)",

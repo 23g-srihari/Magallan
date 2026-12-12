@@ -1,7 +1,13 @@
-"""SQLite storage adapters implementing Magallan IndexStore and VectorIndex boundaries."""
+"""SQLite storage adapters implementing Magallan IndexStore, VectorIndex, and Zoom readers."""
 
 from magallan.adapters.storage.schema import SCHEMA_VERSION
 from magallan.adapters.storage.sqlite_store import SqliteIndexStore
 from magallan.adapters.storage.sqlite_vector_store import SqliteVectorIndex
+from magallan.adapters.storage.sqlite_zoom_reader import SqliteZoomReader
 
-__all__ = ["SCHEMA_VERSION", "SqliteIndexStore", "SqliteVectorIndex"]
+__all__ = [
+    "SCHEMA_VERSION",
+    "SqliteIndexStore",
+    "SqliteVectorIndex",
+    "SqliteZoomReader",
+]
