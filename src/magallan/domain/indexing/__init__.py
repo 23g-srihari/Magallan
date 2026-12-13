@@ -20,6 +20,13 @@ from magallan.domain.indexing.ignore_matcher import (
     parse_ignore_lines,
     should_prune_directory,
 )
+from magallan.domain.indexing.indexing_plan import (
+    IndexingEstimate,
+    IndexingMode,
+    estimate_indexing_plan,
+    format_duration_label,
+    format_indexing_choice_prompt,
+)
 from magallan.domain.indexing.scan_contracts import (
     ScannedFileCandidate,
     WorkspaceScanResult,
@@ -38,6 +45,8 @@ __all__ = [
     "FileSyncPlan",
     "FtsQueryPlan",
     "IgnoreRule",
+    "IndexingEstimate",
+    "IndexingMode",
     "ScannedFileCandidate",
     "StoredSymbolSnapshot",
     "SymbolLinePatch",
@@ -45,8 +54,11 @@ __all__ = [
     "WorkspaceScanStats",
     "build_fts_query_plan",
     "classify_file_redundancy",
+    "estimate_indexing_plan",
     "extract_skeleton_line_hits",
     "extract_symbol_line_hits",
+    "format_duration_label",
+    "format_indexing_choice_prompt",
     "format_skeleton_fts_fields",
     "format_symbol_fts_fields",
     "has_project_manifest_name",

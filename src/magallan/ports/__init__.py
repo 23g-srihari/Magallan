@@ -1,6 +1,7 @@
 """Pure Protocol interfaces defining external Magallan system boundaries."""
 
 from magallan.ports.embedder import Embedder
+from magallan.ports.indexing_queue import SymbolEmbeddingQueue
 from magallan.ports.parsing import CodeParser
 from magallan.ports.reranker import Reranker
 from magallan.ports.scanner import WorkspaceScanner
@@ -15,6 +16,7 @@ __all__ = [
     "GitChangeReader",
     "IndexStore",
     "Reranker",
+    "SymbolEmbeddingQueue",
     "TokenCounter",
     "VectorIndex",
     "WorkspaceScanner",
