@@ -35,6 +35,15 @@ from magallan.domain.indexing.indexing_plan import (
     format_duration_label,
     format_indexing_choice_prompt,
 )
+from magallan.domain.indexing.progressive_contracts import (
+    PHASE1_SSD_BUFFER_BYTES,
+    PHASE2_SSD_BUFFER_BYTES,
+    IndexingProgress,
+    IndexingRunResult,
+    SsdGuardResult,
+    check_ssd_free_space,
+    compute_cpu_onnx_threads,
+)
 from magallan.domain.indexing.scan_contracts import (
     ScannedFileCandidate,
     WorkspaceScanResult,
@@ -49,6 +58,8 @@ from magallan.domain.indexing.sync_diff import (
 
 __all__ = [
     "ECOSYSTEM_IGNORE_PROFILES",
+    "PHASE1_SSD_BUFFER_BYTES",
+    "PHASE2_SSD_BUFFER_BYTES",
     "CheckpointStatus",
     "EcosystemIgnoreProfile",
     "FileSyncPlan",
@@ -57,14 +68,19 @@ __all__ = [
     "IndexingCheckpoint",
     "IndexingEstimate",
     "IndexingMode",
+    "IndexingProgress",
+    "IndexingRunResult",
     "ScannedFileCandidate",
+    "SsdGuardResult",
     "StoredSymbolSnapshot",
     "SymbolLinePatch",
     "WorkspaceScanResult",
     "WorkspaceScanStats",
     "build_fts_query_plan",
+    "check_ssd_free_space",
     "classify_file_redundancy",
     "complete_checkpoint",
+    "compute_cpu_onnx_threads",
     "estimate_indexing_plan",
     "extract_skeleton_line_hits",
     "extract_symbol_line_hits",

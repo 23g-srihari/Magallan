@@ -4,7 +4,7 @@ import gc
 import os
 import threading
 import warnings
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Protocol
@@ -87,9 +87,11 @@ class FastEmbedAdapter:
         self,
         settings: MagallanSettings | None = None,
         model_factory: ModelFactory | None = None,
+        providers: Sequence[str] | None = None,
     ) -> None:
         self._settings = settings or load_settings()
         self._model_factory = model_factory or _default_model_factory
+        self._providers = list(providers) if providers else [CPU_PROVIDER]
         self._model_lock = threading.RLock()
         self._model: TextEmbeddingBackend | None = None
 
@@ -126,7 +128,12 @@ class FastEmbedAdapter:
                 self._model = None
                 gc.collect()
 
-    def embed_symbols(self, symbols: Sequence[SymbolChunk]) -> tuple[SymbolVectorInput, ...]:
+    def embed_symbols(
+        self,
+        symbols: Sequence[SymbolChunk],
+        *,
+        calls_hints_by_symbol_id: Mapping[str, Sequence[str]] | None = None,
+    ) -> tuple[SymbolVectorInput, ...]:
         """Embed SymbolChunks in capped micro-batches returning validated L2 unit vectors."""
         if not symbols:
             return ()
@@ -137,7 +144,9 @@ class FastEmbedAdapter:
             model = self._ensure_model_loaded()
             for start_idx in range(0, len(unique_symbols), batch_size):
                 batch_symbols = unique_symbols[start_idx : start_idx + batch_size]
-                batch_vectors = self._embed_symbol_batch(model, batch_symbols)
+                batch_vectors = self._embed_symbol_batch(
+                    model, batch_symbols, calls_hints_by_symbol_id
+                )
                 results.extend(batch_vectors)
                 gc.collect()
         return tuple(results)
@@ -174,9 +183,15 @@ class FastEmbedAdapter:
         self,
         model: TextEmbeddingBackend,
         batch_symbols: Sequence[SymbolChunk],
+        calls_hints_by_symbol_id: Mapping[str, Sequence[str]] | None = None,
     ) -> list[SymbolVectorInput]:
+        hints_map = calls_hints_by_symbol_id or {}
         formatted_texts = [
-            format_symbol_embedding_text(symbol, max_chars=self._settings.embedding_max_chars)
+            format_symbol_embedding_text(
+                symbol,
+                max_chars=self._settings.embedding_max_chars,
+                calls_hint=hints_map.get(symbol.symbol_id, ()),
+            )
             for symbol in batch_symbols
         ]
         try:
@@ -222,7 +237,7 @@ class FastEmbedAdapter:
         factory_kwargs: dict[str, Any] = {
             "model_name": self.model_name,
             "threads": self._settings.onnx_threads,
-            "providers": [CPU_PROVIDER],
+            "providers": list(self._providers),
             "enable_cpu_mem_arena": False,
             "local_files_only": self._settings.embedding_local_only,
         }
