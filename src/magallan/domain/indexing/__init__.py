@@ -1,5 +1,6 @@
-"""Pure indexing diff, incremental sync planning, and FTS5 query primitives."""
+"""Pure indexing diff, ignore rules, scan contracts, and FTS5 query primitives."""
 
+from magallan.domain.indexing.ecosystem_profiles import EcosystemIgnoreProfile
 from magallan.domain.indexing.fts_query import (
     FtsQueryPlan,
     build_fts_query_plan,
@@ -7,6 +8,22 @@ from magallan.domain.indexing.fts_query import (
     extract_symbol_line_hits,
     format_skeleton_fts_fields,
     format_symbol_fts_fields,
+)
+from magallan.domain.indexing.ignore_catalog import (
+    ECOSYSTEM_IGNORE_PROFILES,
+    has_project_manifest_name,
+)
+from magallan.domain.indexing.ignore_matcher import (
+    IgnoreRule,
+    classify_file_redundancy,
+    matches_ignore_rules,
+    parse_ignore_lines,
+    should_prune_directory,
+)
+from magallan.domain.indexing.scan_contracts import (
+    ScannedFileCandidate,
+    WorkspaceScanResult,
+    WorkspaceScanStats,
 )
 from magallan.domain.indexing.sync_diff import (
     FileSyncPlan,
@@ -16,14 +33,25 @@ from magallan.domain.indexing.sync_diff import (
 )
 
 __all__ = [
+    "ECOSYSTEM_IGNORE_PROFILES",
+    "EcosystemIgnoreProfile",
     "FileSyncPlan",
     "FtsQueryPlan",
+    "IgnoreRule",
+    "ScannedFileCandidate",
     "StoredSymbolSnapshot",
     "SymbolLinePatch",
+    "WorkspaceScanResult",
+    "WorkspaceScanStats",
     "build_fts_query_plan",
+    "classify_file_redundancy",
     "extract_skeleton_line_hits",
     "extract_symbol_line_hits",
     "format_skeleton_fts_fields",
     "format_symbol_fts_fields",
+    "has_project_manifest_name",
+    "matches_ignore_rules",
+    "parse_ignore_lines",
     "plan_file_sync",
+    "should_prune_directory",
 ]

@@ -1,0 +1,155 @@
+"""Extended classified ecosystem ignore profiles (BEAM, scripting, DevOps, HDL/docs)."""
+
+from magallan.domain.indexing.ecosystem_profiles import EcosystemIgnoreProfile
+
+EXTENDED_ECOSYSTEM_IGNORE_PROFILES: tuple[EcosystemIgnoreProfile, ...] = (
+    EcosystemIgnoreProfile(
+        ecosystem_id="beam_functional_lisp",
+        languages=frozenset(
+            {
+                "haskell",
+                "ocaml",
+                "elm",
+                "purescript",
+                "elixir",
+                "erlang",
+                "clojure",
+                "scheme",
+                "commonlisp",
+                "racket",
+                "fennel",
+                "janet",
+                "wat",
+            }
+        ),
+        pruned_dirs=frozenset(
+            {
+                ".bundle",
+                "_build",
+                "deps",
+                ".elixir_ls",
+                ".hex",
+                ".stack-work",
+                "dist-newstyle",
+                ".cabal-sandbox",
+                "_opam",
+                "elm-stuff",
+                ".spago",
+                ".cpcache",
+                ".shadow-cljs",
+            }
+        ),
+        lockfiles=frozenset({"mix.lock", "rebar.lock", "cabal.project.freeze", "spago.lock"}),
+        artifact_suffixes=(".beam", ".hi", ".dyn_hi", ".cmo", ".cmx", ".cmi", ".fasl", ".elc"),
+    ),
+    EcosystemIgnoreProfile(
+        ecosystem_id="scripting_gamedev",
+        languages=frozenset(
+            {
+                "ruby",
+                "php",
+                "perl",
+                "lua",
+                "luau",
+                "r",
+                "julia",
+                "tcl",
+                "gdscript",
+                "haxe",
+                "hack",
+                "squirrel",
+                "bash",
+                "fish",
+                "awk",
+            }
+        ),
+        pruned_dirs=frozenset({".godot", ".import", "packrat", ".rproj.user"}),
+        lockfiles=frozenset({"gemfile.lock", "composer.lock", "renv.lock", "manifest.toml"}),
+        artifact_suffixes=(".luac", ".rdata", ".rhistory", ".rds"),
+    ),
+    EcosystemIgnoreProfile(
+        ecosystem_id="devops_config",
+        languages=frozenset(
+            {
+                "hcl",
+                "bicep",
+                "nix",
+                "cue",
+                "kdl",
+                "ini",
+                "yaml",
+                "toml",
+                "json",
+                "json5",
+                "jsonc",
+                "xml",
+                "dockerfile",
+                "puppet",
+            }
+        ),
+        pruned_dirs=frozenset(
+            {
+                ".terraform",
+                ".terragrunt-cache",
+                ".pulumi",
+                ".serverless",
+                ".aws-sam",
+                ".direnv",
+                ".kitchen",
+                "result",
+            }
+        ),
+        lockfiles=frozenset({"flake.lock", ".terraform.lock.hcl"}),
+        artifact_suffixes=(".tfstate", ".tfplan", ".svg"),
+    ),
+    EcosystemIgnoreProfile(
+        ecosystem_id="hdl_scientific_docs",
+        languages=frozenset(
+            {
+                "verilog",
+                "systemverilog",
+                "vhdl",
+                "matlab",
+                "fortran",
+                "pascal",
+                "ada",
+                "latex",
+                "rst",
+                "markdown",
+                "dot",
+                "mermaid",
+                "sql",
+                "graphql",
+                "promql",
+                "rego",
+                "sparql",
+                "prisma",
+                "proto",
+                "thrift",
+                "capnp",
+                "yang",
+                "smithy",
+            }
+        ),
+        pruned_dirs=frozenset(
+            {"sim_build", "obj_dir", "xsim.dir", "ip_user_files", ".auctex-auto"}
+        ),
+        artifact_suffixes=(
+            ".aux",
+            ".bbl",
+            ".bcf",
+            ".blg",
+            ".fdb_latexmk",
+            ".fls",
+            ".synctex.gz",
+            ".toc",
+            ".vcd",
+            ".fst",
+            ".ghw",
+            ".dcu",
+            ".bpl",
+            ".ali",
+            ".pdf",
+        ),
+    ),
+)
