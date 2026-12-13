@@ -1,5 +1,13 @@
 """Pure indexing diff, ignore rules, scan contracts, and FTS5 query primitives."""
 
+from magallan.domain.indexing.checkpoint import (
+    CheckpointStatus,
+    IndexingCheckpoint,
+    complete_checkpoint,
+    fail_checkpoint,
+    pause_checkpoint,
+    start_checkpoint,
+)
 from magallan.domain.indexing.ecosystem_profiles import EcosystemIgnoreProfile
 from magallan.domain.indexing.fts_query import (
     FtsQueryPlan,
@@ -41,10 +49,12 @@ from magallan.domain.indexing.sync_diff import (
 
 __all__ = [
     "ECOSYSTEM_IGNORE_PROFILES",
+    "CheckpointStatus",
     "EcosystemIgnoreProfile",
     "FileSyncPlan",
     "FtsQueryPlan",
     "IgnoreRule",
+    "IndexingCheckpoint",
     "IndexingEstimate",
     "IndexingMode",
     "ScannedFileCandidate",
@@ -54,9 +64,11 @@ __all__ = [
     "WorkspaceScanStats",
     "build_fts_query_plan",
     "classify_file_redundancy",
+    "complete_checkpoint",
     "estimate_indexing_plan",
     "extract_skeleton_line_hits",
     "extract_symbol_line_hits",
+    "fail_checkpoint",
     "format_duration_label",
     "format_indexing_choice_prompt",
     "format_skeleton_fts_fields",
@@ -64,6 +76,8 @@ __all__ = [
     "has_project_manifest_name",
     "matches_ignore_rules",
     "parse_ignore_lines",
+    "pause_checkpoint",
     "plan_file_sync",
     "should_prune_directory",
+    "start_checkpoint",
 ]
