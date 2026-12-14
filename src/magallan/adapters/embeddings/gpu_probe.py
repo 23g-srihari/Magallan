@@ -13,7 +13,7 @@ from magallan.adapters.embeddings.fastembed_adapter import (
 )
 from magallan.config import MagallanSettings, load_settings
 from magallan.domain.contracts import MagallanContract
-from magallan.domain.indexing import compute_cpu_onnx_threads
+from magallan.domain.indexing import compute_saturated_onnx_threads
 
 GPU_PROVIDER_PRIORITY: tuple[str, ...] = (
     "CUDAExecutionProvider",
@@ -51,7 +51,7 @@ def probe_gpu_execution_provider(
 ) -> GpuProbeResult:
     """Test a 1-word GPU embed probe and silently fall back to CPU on any error."""
     effective = settings or load_settings()
-    cpu_threads = compute_cpu_onnx_threads(os.cpu_count())
+    cpu_threads = compute_saturated_onnx_threads(os.cpu_count())
     if available_providers is None:
         gpu_candidates = detect_gpu_provider_candidates()
     else:

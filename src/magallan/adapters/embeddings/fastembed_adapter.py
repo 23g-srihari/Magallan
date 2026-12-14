@@ -21,6 +21,7 @@ from magallan.domain.retrieval import (
 from magallan.errors import ModelUnavailableError
 
 CPU_PROVIDER = "CPUExecutionProvider"
+GC_COLLECT_BATCH_INTERVAL = 16
 
 
 class TextEmbeddingBackend(Protocol):
@@ -142,13 +143,16 @@ class FastEmbedAdapter:
         results: list[SymbolVectorInput] = []
         with self._model_lock:
             model = self._ensure_model_loaded()
-            for start_idx in range(0, len(unique_symbols), batch_size):
+            for batch_index, start_idx in enumerate(
+                range(0, len(unique_symbols), batch_size), start=1
+            ):
                 batch_symbols = unique_symbols[start_idx : start_idx + batch_size]
                 batch_vectors = self._embed_symbol_batch(
                     model, batch_symbols, calls_hints_by_symbol_id
                 )
                 results.extend(batch_vectors)
-                gc.collect()
+                if batch_index % GC_COLLECT_BATCH_INTERVAL == 0:
+                    gc.collect()
         return tuple(results)
 
     def embed_query(self, query: str) -> tuple[float, ...]:

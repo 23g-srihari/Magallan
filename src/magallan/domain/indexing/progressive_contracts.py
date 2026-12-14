@@ -12,6 +12,12 @@ PHASE2_SSD_BUFFER_BYTES = 500_000_000
 SSD_GROWTH_MULTIPLIER = 1.5
 MIN_CPU_ONNX_THREADS = 2
 MAX_CPU_ONNX_THREADS = 4
+MIN_PHASE1_WORKERS = 1
+MAX_PHASE1_WORKERS = 6
+PHASE1_PARALLEL_FILE_THRESHOLD = 16
+DEFAULT_PHASE1_BATCH_SIZE = 64
+MAX_TUNED_ONNX_THREADS = 8
+TARGET_PEAK_RSS_MB = 250.0
 
 
 class IndexingProgress(MagallanContract):
@@ -84,3 +90,30 @@ def compute_cpu_onnx_threads(logical_cores: int | None) -> int:
     if logical_cores is None or logical_cores <= 0:
         return MIN_CPU_ONNX_THREADS
     return min(MAX_CPU_ONNX_THREADS, max(MIN_CPU_ONNX_THREADS, logical_cores // 2))
+
+
+def compute_phase1_worker_count(logical_cores: int | None, file_count: int) -> int:
+    """Choose bounded Phase 1 parser workers avoiding overhead on tiny repos."""
+    checked_files = require_strict_int(file_count, "file_count", minimum=0)
+    if checked_files <= PHASE1_PARALLEL_FILE_THRESHOLD:
+        return MIN_PHASE1_WORKERS
+    if logical_cores is None or logical_cores <= 1:
+        return MIN_PHASE1_WORKERS
+    physical_est = max(MIN_CPU_ONNX_THREADS, logical_cores // 2)
+    return min(MAX_PHASE1_WORKERS, physical_est)
+
+
+def compute_saturated_onnx_threads(
+    logical_cores: int | None,
+    *,
+    cap: int = MAX_TUNED_ONNX_THREADS,
+) -> int:
+    """Scale CPU ONNX intra-op threads up to physical cores within safe cap."""
+    checked_cap = require_strict_int(cap, "cap", minimum=1)
+    effective_cap = min(MAX_TUNED_ONNX_THREADS, checked_cap)
+    if logical_cores is None or logical_cores <= 0:
+        return min(effective_cap, MIN_CPU_ONNX_THREADS)
+    if logical_cores == 1:
+        return 1
+    physical_est = max(MIN_CPU_ONNX_THREADS, logical_cores // 2)
+    return min(effective_cap, physical_est)

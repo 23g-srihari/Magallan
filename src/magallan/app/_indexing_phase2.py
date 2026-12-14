@@ -1,6 +1,7 @@
 """Phase 2 Short-Card AI vector streaming, Calls-hint enrichment, and shutdown helpers."""
 
 import gc
+import os
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -21,12 +22,12 @@ from magallan.domain.indexing import (
     IndexingProgress,
     check_ssd_free_space,
     complete_checkpoint,
+    compute_saturated_onnx_threads,
     estimate_indexing_plan,
     fail_checkpoint,
     pause_checkpoint,
 )
-from magallan.domain.tokenization import compute_file_hash
-from magallan.errors import MagallanError
+from magallan.errors import MagallanError, ModelUnavailableError
 from magallan.ports import (
     CheckpointStore,
     Embedder,
@@ -52,6 +53,7 @@ class Phase2Context:
     clock: Callable[[], datetime]
     pause_requested: Callable[[], bool] | None
     on_progress: Callable[[IndexingProgress], None] | None
+    gpu_probe_fn: Callable[[MagallanSettings], GpuProbeResult] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +149,19 @@ def _default_embedder(settings: MagallanSettings, probe: GpuProbeResult) -> Embe
     return FastEmbedAdapter(settings=tuned, providers=providers)
 
 
+def _resolve_phase2_probe(ctx: Phase2Context) -> GpuProbeResult:
+    if ctx.gpu_probe_fn is not None:
+        return ctx.gpu_probe_fn(ctx.settings)
+    if ctx.embedder_factory is not None:
+        return GpuProbeResult(
+            provider="CPUExecutionProvider",
+            batch_size=ctx.settings.embedding_batch_size,
+            cpu_threads=compute_saturated_onnx_threads(os.cpu_count()),
+            is_gpu=False,
+        )
+    return probe_gpu_execution_provider(ctx.settings)
+
+
 def run_phase2_embeddings(
     ctx: Phase2Context,
     checkpoint: IndexingCheckpoint,
@@ -179,25 +194,11 @@ def run_phase2_embeddings(
             paused=False,
             diagnostics=(ssd.reason,),
         )
-    probe = (
-        GpuProbeResult(
-            provider="CPUExecutionProvider",
-            batch_size=ctx.settings.embedding_batch_size,
-            cpu_threads=ctx.settings.onnx_threads,
-            is_gpu=False,
-        )
-        if ctx.embedder_factory is not None
-        else probe_gpu_execution_provider(ctx.settings)
-    )
-    embedder = (
-        ctx.embedder_factory(ctx.settings, probe)
-        if ctx.embedder_factory is not None
-        else _default_embedder(ctx.settings, probe)
-    )
+    probe = _resolve_phase2_probe(ctx)
     active = checkpoint.model_copy(
         update={"phase": 2, "total_symbols": max(checkpoint.total_symbols, pending_total)}
     )
-    return _drain_embedding_batches(ctx, active, embedder, probe, vectors_reset=vectors_reset)
+    return _drain_embedding_batches(ctx, active, probe, vectors_reset=vectors_reset)
 
 
 def _fetch_next_batch_wrapping(
@@ -211,108 +212,117 @@ def _fetch_next_batch_wrapping(
     return queue.fetch_unembedded_batch(after_symbol_id="", limit=batch_size), ""
 
 
-def _drain_embedding_batches(
+@dataclass
+class _EmbedPassTracker:
+    active: IndexingCheckpoint
+    embedded_here: int = 0
+
+
+def _build_phase2_embedder(ctx: Phase2Context, probe: GpuProbeResult) -> Embedder:
+    if ctx.embedder_factory is not None:
+        return ctx.embedder_factory(ctx.settings, probe)
+    return _default_embedder(ctx.settings, probe)
+
+
+def _run_embed_pass(
     ctx: Phase2Context,
-    active_init: IndexingCheckpoint,
-    embedder: Embedder,
+    tracker: _EmbedPassTracker,
     probe: GpuProbeResult,
     *,
-    vectors_reset: bool = False,
-) -> Phase2Outcome:
-    cursor = active_init.resolve_resume_symbol_cursor(vectors_reset=vectors_reset)
-    active = active_init
-    embedded_here = 0
+    vectors_reset: bool,
+) -> bool:
+    embedder = _build_phase2_embedder(ctx, probe)
+    cursor = tracker.active.resolve_resume_symbol_cursor(vectors_reset=vectors_reset)
     started_at = time.monotonic()
+    batch_num = 0
     try:
         while True:
             if _should_pause(ctx.checkpoints, ctx.pause_requested):
-                paused_cp = pause_checkpoint(active, updated_at=ctx.clock(), note="paused by user")
-                ctx.checkpoints.save_checkpoint(paused_cp)
-                return Phase2Outcome(
-                    checkpoint=paused_cp,
-                    embedded_count=embedded_here,
-                    provider_used=probe.provider,
-                    paused=True,
+                paused_cp = pause_checkpoint(
+                    tracker.active, updated_at=ctx.clock(), note="paused by user"
                 )
+                ctx.checkpoints.save_checkpoint(paused_cp)
+                tracker.active = paused_cp
+                return True
             batch, cursor = _fetch_next_batch_wrapping(ctx.queue, cursor, probe.batch_size)
             if not batch:
-                break
+                return False
             hints = collect_calls_hints_for_batch(ctx.store, batch)
             vec_inputs = _embed_batch_with_optional_hints(embedder, batch, hints)
             ctx.vector_index.upsert_vectors(vec_inputs)
             cursor = batch[-1].symbol_id
-            embedded_here += len(batch)
-            active = active.model_copy(
+            tracker.embedded_here += len(batch)
+            batch_num += 1
+            tracker.active = tracker.active.model_copy(
                 update={
                     "last_symbol_id": cursor,
-                    "embedded_symbols": active.embedded_symbols + len(batch),
+                    "embedded_symbols": tracker.active.embedded_symbols + len(batch),
                     "updated_at": ctx.clock(),
                 }
             )
-            ctx.checkpoints.save_checkpoint(active)
-            _emit_phase2_progress(ctx, active, started_at, probe)
-        done = complete_checkpoint(active, updated_at=ctx.clock())
-        ctx.checkpoints.save_checkpoint(done)
-        return Phase2Outcome(
-            checkpoint=done,
-            embedded_count=embedded_here,
-            provider_used=probe.provider,
-            paused=False,
-        )
-    except MagallanError as exc:
-        failed = fail_checkpoint(active, updated_at=ctx.clock(), note=exc.message)
-        ctx.checkpoints.save_checkpoint(failed)
-        return Phase2Outcome(
-            checkpoint=failed,
-            embedded_count=embedded_here,
-            provider_used=probe.provider,
-            paused=False,
-            diagnostics=(exc.message,),
-        )
+            ctx.checkpoints.save_checkpoint(tracker.active)
+            _emit_phase2_progress(ctx, tracker.active, started_at, probe)
+            if batch_num % 8 == 0:
+                gc.collect()
     finally:
         embedder.close()
         gc.collect()
 
 
-def is_pause_signaled(
-    checkpoints: CheckpointStore,
-    pause_requested: Callable[[], bool] | None,
-) -> bool:
-    """Return True if an in-process stop callback or persisted PAUSED status is set."""
-    if pause_requested is not None and pause_requested():
-        return True
-    stored = checkpoints.load_checkpoint()
-    return stored is not None and stored.status == CheckpointStatus.PAUSED
-
-
-def emit_phase1_progress(
-    on_progress: Callable[[IndexingProgress], None] | None,
-    active: IndexingCheckpoint,
-    total: int,
-    started: float,
-) -> None:
-    """Emit throttled Phase 1 file-sync progress telemetry when a callback is provided."""
-    if on_progress is None:
-        return
-    idx = active.processed_files
-    elapsed = max(0.001, time.monotonic() - started)
-    rate = round(idx / elapsed, 2)
-    eta = round(max(0, total - idx) / rate, 2) if rate > 0.0 else 0.0
-    pct = min(100.0, round((idx / total) * 100.0, 2)) if total > 0 else 100.0
-    on_progress(
-        IndexingProgress(
-            phase=1,
-            mode=active.mode,
-            processed=idx,
-            total=total,
-            current_item=active.last_file_path,
-            items_per_second=rate,
-            eta_seconds=eta,
-            percent=pct,
+def _drain_embedding_batches(
+    ctx: Phase2Context,
+    active_init: IndexingCheckpoint,
+    probe: GpuProbeResult,
+    *,
+    vectors_reset: bool = False,
+) -> Phase2Outcome:
+    tracker = _EmbedPassTracker(active=active_init)
+    active_probe = probe
+    diagnostics: list[str] = []
+    reset_cursor = vectors_reset
+    try:
+        while True:
+            try:
+                paused = _run_embed_pass(ctx, tracker, active_probe, vectors_reset=reset_cursor)
+                if paused:
+                    return Phase2Outcome(
+                        checkpoint=tracker.active,
+                        embedded_count=tracker.embedded_here,
+                        provider_used=active_probe.provider,
+                        paused=True,
+                        diagnostics=tuple(diagnostics),
+                    )
+                done = complete_checkpoint(tracker.active, updated_at=ctx.clock())
+                ctx.checkpoints.save_checkpoint(done)
+                return Phase2Outcome(
+                    checkpoint=done,
+                    embedded_count=tracker.embedded_here,
+                    provider_used=active_probe.provider,
+                    paused=False,
+                    diagnostics=tuple(diagnostics),
+                )
+            except ModelUnavailableError as gpu_exc:
+                if not active_probe.is_gpu:
+                    raise
+                diagnostics.append(
+                    f"GPU burst failed mid-run on {active_probe.provider}; "
+                    f"falling back to CPU: {gpu_exc.message}"
+                )
+                active_probe = GpuProbeResult(
+                    provider="CPUExecutionProvider",
+                    batch_size=ctx.settings.embedding_batch_size,
+                    cpu_threads=active_probe.cpu_threads,
+                    is_gpu=False,
+                    fallback_reason=gpu_exc.message,
+                )
+                reset_cursor = False
+    except MagallanError as exc:
+        failed = fail_checkpoint(tracker.active, updated_at=ctx.clock(), note=exc.message)
+        ctx.checkpoints.save_checkpoint(failed)
+        return Phase2Outcome(
+            checkpoint=failed,
+            embedded_count=tracker.embedded_here,
+            provider_used=active_probe.provider,
+            paused=False,
+            diagnostics=(*diagnostics, exc.message),
         )
-    )
-
-
-def file_bytes_hash(raw_bytes: bytes) -> str:
-    """Compute SHA-256 content hash matching TreeSitterCodeParser file_hash."""
-    return compute_file_hash(raw_bytes)

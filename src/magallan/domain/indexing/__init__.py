@@ -36,13 +36,19 @@ from magallan.domain.indexing.indexing_plan import (
     format_indexing_choice_prompt,
 )
 from magallan.domain.indexing.progressive_contracts import (
+    DEFAULT_PHASE1_BATCH_SIZE,
+    MAX_PHASE1_WORKERS,
+    PHASE1_PARALLEL_FILE_THRESHOLD,
     PHASE1_SSD_BUFFER_BYTES,
     PHASE2_SSD_BUFFER_BYTES,
+    TARGET_PEAK_RSS_MB,
     IndexingProgress,
     IndexingRunResult,
     SsdGuardResult,
     check_ssd_free_space,
     compute_cpu_onnx_threads,
+    compute_phase1_worker_count,
+    compute_saturated_onnx_threads,
 )
 from magallan.domain.indexing.scan_contracts import (
     ScannedFileCandidate,
@@ -66,9 +72,13 @@ from magallan.domain.indexing.watch_contracts import (
 )
 
 __all__ = [
+    "DEFAULT_PHASE1_BATCH_SIZE",
     "ECOSYSTEM_IGNORE_PROFILES",
+    "MAX_PHASE1_WORKERS",
+    "PHASE1_PARALLEL_FILE_THRESHOLD",
     "PHASE1_SSD_BUFFER_BYTES",
     "PHASE2_SSD_BUFFER_BYTES",
+    "TARGET_PEAK_RSS_MB",
     "CheckpointStatus",
     "EcosystemIgnoreProfile",
     "FileChangeKind",
@@ -96,6 +106,8 @@ __all__ = [
     "coalesce_file_events",
     "complete_checkpoint",
     "compute_cpu_onnx_threads",
+    "compute_phase1_worker_count",
+    "compute_saturated_onnx_threads",
     "estimate_indexing_plan",
     "extract_skeleton_line_hits",
     "extract_symbol_line_hits",

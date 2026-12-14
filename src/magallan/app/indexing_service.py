@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 
+from magallan.adapters.embeddings import GpuProbeResult
 from magallan.adapters.filesystem import DebouncedWorkspaceWatcher, SafeWorkspaceScanner
 from magallan.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
 from magallan.adapters.storage import (
@@ -28,6 +29,7 @@ from magallan.app._indexing_watch import (
 from magallan.clock import utc_now
 from magallan.config import MagallanSettings, load_settings
 from magallan.domain.indexing import (
+    DEFAULT_PHASE1_BATCH_SIZE,
     PHASE1_SSD_BUFFER_BYTES,
     CheckpointStatus,
     IncrementalSyncResult,
@@ -68,6 +70,9 @@ class IndexingDependencies:
     embedder_factory: EmbedderFactory | None = None
     free_bytes_fn: Callable[[], int] | None = None
     watcher: WorkspaceWatcher | None = None
+    workers: int | None = None
+    phase1_batch_size: int = DEFAULT_PHASE1_BATCH_SIZE
+    gpu_probe_fn: Callable[[MagallanSettings], GpuProbeResult] | None = None
 
 
 def _default_free_bytes(workspace_root: Path) -> int:
@@ -108,6 +113,9 @@ class IndexingService:
         self._watcher: WorkspaceWatcher = custom.watcher or DebouncedWorkspaceWatcher(
             self._root, settings=self._settings
         )
+        self._workers = custom.workers
+        self._phase1_batch_size = custom.phase1_batch_size
+        self._gpu_probe_fn = custom.gpu_probe_fn
 
     def __enter__(self) -> "IndexingService":
         return self
@@ -271,6 +279,8 @@ class IndexingService:
             clock=self._clock,
             pause_requested=pause_requested,
             on_progress=on_progress,
+            workers=self._workers,
+            batch_size=self._phase1_batch_size,
         )
         parsed, skipped, failed, cp, paused, diags = run_phase1_sync(
             p1_ctx, scan_result.candidates, checkpoint
@@ -311,6 +321,7 @@ class IndexingService:
             clock=self._clock,
             pause_requested=pause_requested,
             on_progress=on_progress,
+            gpu_probe_fn=self._gpu_probe_fn,
         )
         p2 = run_phase2_embeddings(ctx, cp, vectors_reset=vectors_reset)
         return IndexingRunResult(

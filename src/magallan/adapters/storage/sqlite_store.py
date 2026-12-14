@@ -9,17 +9,13 @@ from types import TracebackType
 from typing import TypeVar
 
 from magallan.adapters.storage.schema import (
-    META_CREATED_AT_KEY,
-    META_EMBEDDING_DIM_KEY,
-    META_EMBEDDING_MODEL_KEY,
-    META_SCHEMA_VERSION_KEY,
-    SCHEMA_FTS_STATEMENTS,
-    SCHEMA_INDEX_STATEMENTS,
-    SCHEMA_TABLE_STATEMENTS,
-    SCHEMA_VERSION,
     apply_connection_pragmas,
-    build_vector_table_statement,
     load_sqlite_vec,
+)
+from magallan.adapters.storage.sqlite_batch import (
+    fetch_file_hashes_map,
+    initialize_fresh_schema_tx,
+    upsert_parsed_files_batch_tx,
 )
 from magallan.adapters.storage.sqlite_files import (
     delete_file_tx,
@@ -140,29 +136,54 @@ class SqliteIndexStore:
 
     def upsert_parsed_file(self, parsed_file: ParsedFile) -> FileSyncResult:
         """Persist a ParsedFile using atomic line-shift diffing and edge replacement."""
-        connection = self._ensure_rw_connection()
-        try:
-            return upsert_parsed_file_tx(connection, parsed_file)
-        except sqlite3.Error as exc:
-            raise StorageError(
-                f"Failed to upsert parsed file {parsed_file.file_skeleton.file_path!r}: {exc}",
-                code="sqlite_upsert_failed",
-                context={"file_path": parsed_file.file_skeleton.file_path},
-                retryable=True,
-            ) from exc
+        file_path = parsed_file.file_skeleton.file_path
+        return self._run_rw_op(
+            lambda conn: upsert_parsed_file_tx(conn, parsed_file),
+            "sqlite_upsert_failed",
+            f"Failed to upsert parsed file {file_path!r}",
+            {"file_path": file_path},
+        )
+
+    def upsert_parsed_files_batch(
+        self, parsed_files: Sequence[ParsedFile]
+    ) -> tuple[FileSyncResult, ...]:
+        """Persist a batch of ParsedFiles inside one single atomic SQLite transaction."""
+        if not parsed_files:
+            return ()
+        return self._run_rw_op(
+            lambda conn: upsert_parsed_files_batch_tx(conn, parsed_files),
+            "sqlite_batch_upsert_failed",
+            f"Failed to upsert batch of {len(parsed_files)} parsed files",
+            {"batch_size": len(parsed_files)},
+        )
 
     def delete_file(self, file_path: str) -> bool:
         """Delete a tracked file and cascade-remove its symbols, FTS, vectors, and edges."""
         clean_path = normalize_query_path(file_path)
+        return self._run_rw_op(
+            lambda conn: delete_file_tx(conn, clean_path),
+            "sqlite_delete_failed",
+            f"Failed to delete file {clean_path!r}",
+            {"file_path": clean_path},
+        )
+
+    def get_file_hashes_map(self) -> dict[str, str]:
+        """Load all stored file_path -> file_hash pairs in one single read query."""
+        return self._run_readonly_query(fetch_file_hashes_map, default_value={})
+
+    def _run_rw_op(
+        self,
+        action_fn: Callable[[sqlite3.Connection], _QueryResultT],
+        error_code: str,
+        error_prefix: str,
+        context: dict[str, object],
+    ) -> _QueryResultT:
         connection = self._ensure_rw_connection()
         try:
-            return delete_file_tx(connection, clean_path)
+            return action_fn(connection)
         except sqlite3.Error as exc:
             raise StorageError(
-                f"Failed to delete file {clean_path!r}: {exc}",
-                code="sqlite_delete_failed",
-                context={"file_path": clean_path},
-                retryable=True,
+                f"{error_prefix}: {exc}", code=error_code, context=context, retryable=True
             ) from exc
 
     def get_file_skeleton(self, file_path: str) -> FileSkeleton | None:
@@ -308,23 +329,7 @@ class SqliteIndexStore:
             ) from exc
         connection = self._open_rw_connection()
         try:
-            with connection:
-                for table_sql in SCHEMA_TABLE_STATEMENTS:
-                    connection.execute(table_sql)
-                for fts_sql in SCHEMA_FTS_STATEMENTS:
-                    connection.execute(fts_sql)
-                connection.execute(build_vector_table_statement(self._settings.embedding_dim))
-                for index_sql in SCHEMA_INDEX_STATEMENTS:
-                    connection.execute(index_sql)
-                connection.executemany(
-                    "INSERT INTO meta (key, value) VALUES (?, ?)",
-                    [
-                        (META_SCHEMA_VERSION_KEY, str(SCHEMA_VERSION)),
-                        (META_EMBEDDING_DIM_KEY, str(self._settings.embedding_dim)),
-                        (META_EMBEDDING_MODEL_KEY, self._settings.embedding_model),
-                        (META_CREATED_AT_KEY, created_at.isoformat()),
-                    ],
-                )
+            initialize_fresh_schema_tx(connection, self._settings, created_at)
         except sqlite3.Error as exc:
             connection.close()
             raise StorageError(

@@ -163,22 +163,15 @@ def _upsert_file_row(
 ) -> None:
     skeleton = parsed_file.file_skeleton
     connection.execute(
-        "INSERT INTO files ("
-        "file_path, canonical_path, language, file_hash, skeleton_text, token_count, "
-        "line_count, indexed_at, parse_errors, is_partial, diagnostics_json, phase_status"
-        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-        "ON CONFLICT(file_path) DO UPDATE SET "
-        "canonical_path = excluded.canonical_path, "
-        "language = excluded.language, "
-        "file_hash = excluded.file_hash, "
-        "skeleton_text = excluded.skeleton_text, "
-        "token_count = excluded.token_count, "
-        "line_count = excluded.line_count, "
-        "indexed_at = excluded.indexed_at, "
-        "parse_errors = excluded.parse_errors, "
-        "is_partial = excluded.is_partial, "
-        "diagnostics_json = excluded.diagnostics_json, "
-        "phase_status = excluded.phase_status",
+        "INSERT INTO files (file_path, canonical_path, language, file_hash, skeleton_text, "
+        "token_count, line_count, indexed_at, parse_errors, is_partial, diagnostics_json, "
+        "phase_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(file_path) DO UPDATE SET canonical_path = excluded.canonical_path, "
+        "language = excluded.language, file_hash = excluded.file_hash, "
+        "skeleton_text = excluded.skeleton_text, token_count = excluded.token_count, "
+        "line_count = excluded.line_count, indexed_at = excluded.indexed_at, "
+        "parse_errors = excluded.parse_errors, is_partial = excluded.is_partial, "
+        "diagnostics_json = excluded.diagnostics_json, phase_status = excluded.phase_status",
         (
             skeleton.file_path,
             canonical_repo_path(skeleton.file_path),
@@ -197,44 +190,43 @@ def _upsert_file_row(
     sync_skeleton_fts(connection, skeleton)
 
 
-def upsert_parsed_file_tx(
+def apply_parsed_file_ops(
     connection: sqlite3.Connection,
     parsed_file: ParsedFile,
 ) -> FileSyncResult:
-    """Apply line-shift diff, edge replacement, FTS5 sync, and vector cleanup atomically."""
+    """Apply line-shift diff, edge replacement, FTS5 sync, and vector cleanup in open tx."""
     skeleton = parsed_file.file_skeleton
     file_path = skeleton.file_path
     canon_path = canonical_repo_path(file_path)
-    with connection:
-        stale_rows = connection.execute(
-            "SELECT file_path FROM files WHERE canonical_path = ? AND file_path != ?",
-            (canon_path, file_path),
-        ).fetchall()
-        for (stale_path,) in stale_rows:
-            delete_file_vectors(connection, str(stale_path))
-            delete_file_fts(connection, str(stale_path))
-            connection.execute("DELETE FROM files WHERE file_path = ?", (str(stale_path),))
-        existing_hash, stored_snaps = load_file_sync_state(connection, file_path)
-        sync_plan = plan_file_sync(existing_hash, stored_snaps, parsed_file)
-        if sync_plan.file_unchanged:
-            return FileSyncResult(
-                file_path=file_path,
-                was_unchanged=True,
-                unchanged_count=len(sync_plan.unchanged_symbol_ids),
-                shifted_count=0,
-                upserted_count=0,
-                deleted_count=0,
-                embedding_queue_ids=sync_plan.embedding_queue_ids,
-            )
-        phase_status = 1 if sync_plan.embedding_queue_ids else 2
-        _upsert_file_row(connection, parsed_file, phase_status)
-        _apply_symbol_diff(connection, sync_plan)
-        _replace_file_edges(connection, file_path, parsed_file.edges)
-        connection.execute(
-            "INSERT INTO meta (key, value) VALUES (?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (META_LAST_SYNCED_AT_KEY, skeleton.indexed_at.isoformat()),
+    stale_rows = connection.execute(
+        "SELECT file_path FROM files WHERE canonical_path = ? AND file_path != ?",
+        (canon_path, file_path),
+    ).fetchall()
+    for (stale_path,) in stale_rows:
+        delete_file_vectors(connection, str(stale_path))
+        delete_file_fts(connection, str(stale_path))
+        connection.execute("DELETE FROM files WHERE file_path = ?", (str(stale_path),))
+    existing_hash, stored_snaps = load_file_sync_state(connection, file_path)
+    sync_plan = plan_file_sync(existing_hash, stored_snaps, parsed_file)
+    if sync_plan.file_unchanged:
+        return FileSyncResult(
+            file_path=file_path,
+            was_unchanged=True,
+            unchanged_count=len(sync_plan.unchanged_symbol_ids),
+            shifted_count=0,
+            upserted_count=0,
+            deleted_count=0,
+            embedding_queue_ids=sync_plan.embedding_queue_ids,
         )
+    phase_status = 1 if sync_plan.embedding_queue_ids else 2
+    _upsert_file_row(connection, parsed_file, phase_status)
+    _apply_symbol_diff(connection, sync_plan)
+    _replace_file_edges(connection, file_path, parsed_file.edges)
+    connection.execute(
+        "INSERT INTO meta (key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (META_LAST_SYNCED_AT_KEY, skeleton.indexed_at.isoformat()),
+    )
     return FileSyncResult(
         file_path=file_path,
         was_unchanged=False,
@@ -244,6 +236,15 @@ def upsert_parsed_file_tx(
         deleted_count=len(sync_plan.deleted_symbol_ids),
         embedding_queue_ids=sync_plan.embedding_queue_ids,
     )
+
+
+def upsert_parsed_file_tx(
+    connection: sqlite3.Connection,
+    parsed_file: ParsedFile,
+) -> FileSyncResult:
+    """Apply line-shift diff, edge replacement, FTS5 sync, and vector cleanup atomically."""
+    with connection:
+        return apply_parsed_file_ops(connection, parsed_file)
 
 
 def delete_file_tx(connection: sqlite3.Connection, file_path: str) -> bool:
