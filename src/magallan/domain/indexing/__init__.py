@@ -70,8 +70,16 @@ from magallan.domain.indexing.watch_contracts import (
     coalesce_file_events,
     should_watch_relative_path,
 )
+from magallan.domain.indexing.workspace_guard import (
+    AUTO_INDEX_MAX_FILES,
+    clamp_mcp_max_tokens,
+    has_codebase_manifest_entry,
+    is_dangerous_broad_root,
+    validate_mcp_relative_path,
+)
 
 __all__ = [
+    "AUTO_INDEX_MAX_FILES",
     "DEFAULT_PHASE1_BATCH_SIZE",
     "ECOSYSTEM_IGNORE_PROFILES",
     "MAX_PHASE1_WORKERS",
@@ -102,6 +110,7 @@ __all__ = [
     "WorkspaceScanStats",
     "build_fts_query_plan",
     "check_ssd_free_space",
+    "clamp_mcp_max_tokens",
     "classify_file_redundancy",
     "coalesce_file_events",
     "complete_checkpoint",
@@ -116,7 +125,9 @@ __all__ = [
     "format_indexing_choice_prompt",
     "format_skeleton_fts_fields",
     "format_symbol_fts_fields",
+    "has_codebase_manifest_entry",
     "has_project_manifest_name",
+    "is_dangerous_broad_root",
     "matches_ignore_rules",
     "parse_ignore_lines",
     "pause_checkpoint",
@@ -124,4 +135,5 @@ __all__ = [
     "should_prune_directory",
     "should_watch_relative_path",
     "start_checkpoint",
+    "validate_mcp_relative_path",
 ]
