@@ -3,6 +3,12 @@
 from magallan.adapters.storage.schema import SCHEMA_VERSION
 from magallan.adapters.storage.sqlite_checkpoint import SqliteCheckpointStore
 from magallan.adapters.storage.sqlite_embedding_queue import SqliteEmbeddingQueue
+from magallan.adapters.storage.sqlite_recovery import (
+    create_db_backup,
+    repair_sqlite_non_destructive,
+    resolve_backup_path,
+    restore_db_from_backup,
+)
 from magallan.adapters.storage.sqlite_store import SqliteIndexStore
 from magallan.adapters.storage.sqlite_vector_store import SqliteVectorIndex
 from magallan.adapters.storage.sqlite_zoom_reader import SqliteZoomReader
@@ -14,4 +20,8 @@ __all__ = [
     "SqliteIndexStore",
     "SqliteVectorIndex",
     "SqliteZoomReader",
+    "create_db_backup",
+    "repair_sqlite_non_destructive",
+    "resolve_backup_path",
+    "restore_db_from_backup",
 ]

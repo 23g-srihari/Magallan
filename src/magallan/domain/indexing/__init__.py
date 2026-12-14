@@ -55,6 +55,15 @@ from magallan.domain.indexing.sync_diff import (
     SymbolLinePatch,
     plan_file_sync,
 )
+from magallan.domain.indexing.watch_contracts import (
+    FileChangeKind,
+    IncrementalSyncResult,
+    RawFileEvent,
+    RecoveryMethod,
+    RecoveryResult,
+    coalesce_file_events,
+    should_watch_relative_path,
+)
 
 __all__ = [
     "ECOSYSTEM_IGNORE_PROFILES",
@@ -62,14 +71,19 @@ __all__ = [
     "PHASE2_SSD_BUFFER_BYTES",
     "CheckpointStatus",
     "EcosystemIgnoreProfile",
+    "FileChangeKind",
     "FileSyncPlan",
     "FtsQueryPlan",
     "IgnoreRule",
+    "IncrementalSyncResult",
     "IndexingCheckpoint",
     "IndexingEstimate",
     "IndexingMode",
     "IndexingProgress",
     "IndexingRunResult",
+    "RawFileEvent",
+    "RecoveryMethod",
+    "RecoveryResult",
     "ScannedFileCandidate",
     "SsdGuardResult",
     "StoredSymbolSnapshot",
@@ -79,6 +93,7 @@ __all__ = [
     "build_fts_query_plan",
     "check_ssd_free_space",
     "classify_file_redundancy",
+    "coalesce_file_events",
     "complete_checkpoint",
     "compute_cpu_onnx_threads",
     "estimate_indexing_plan",
@@ -95,5 +110,6 @@ __all__ = [
     "pause_checkpoint",
     "plan_file_sync",
     "should_prune_directory",
+    "should_watch_relative_path",
     "start_checkpoint",
 ]

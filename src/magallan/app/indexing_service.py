@@ -2,48 +2,48 @@
 
 import os
 import shutil
-import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 
-from magallan.adapters.filesystem import SafeWorkspaceScanner
+from magallan.adapters.filesystem import DebouncedWorkspaceWatcher, SafeWorkspaceScanner
 from magallan.adapters.parsing.tree_sitter_parser import TreeSitterCodeParser
 from magallan.adapters.storage import (
     SqliteCheckpointStore,
     SqliteEmbeddingQueue,
     SqliteIndexStore,
     SqliteVectorIndex,
+    create_db_backup,
+    repair_sqlite_non_destructive,
 )
-from magallan.app._indexing_phase2 import (
-    EmbedderFactory,
-    Phase2Context,
-    emit_phase1_progress,
-    file_bytes_hash,
-    is_pause_signaled,
-    run_phase2_embeddings,
+from magallan.app._indexing_phase1 import Phase1Context, prune_deleted_files, run_phase1_sync
+from magallan.app._indexing_phase2 import EmbedderFactory, Phase2Context, run_phase2_embeddings
+from magallan.app._indexing_watch import (
+    SyncContext,
+    resolve_embed_flag,
+    sync_changed_workspace_paths,
 )
 from magallan.clock import utc_now
 from magallan.config import MagallanSettings, load_settings
 from magallan.domain.indexing import (
     PHASE1_SSD_BUFFER_BYTES,
     CheckpointStatus,
+    IncrementalSyncResult,
     IndexingCheckpoint,
     IndexingMode,
     IndexingProgress,
     IndexingRunResult,
-    ScannedFileCandidate,
+    RecoveryResult,
     WorkspaceScanResult,
     check_ssd_free_space,
     complete_checkpoint,
     estimate_indexing_plan,
     fail_checkpoint,
-    pause_checkpoint,
     start_checkpoint,
 )
-from magallan.errors import ConfigurationError, MagallanError
+from magallan.errors import ConfigurationError
 from magallan.ports import (
     CheckpointStore,
     CodeParser,
@@ -51,6 +51,7 @@ from magallan.ports import (
     SymbolEmbeddingQueue,
     VectorIndex,
     WorkspaceScanner,
+    WorkspaceWatcher,
 )
 
 
@@ -66,6 +67,7 @@ class IndexingDependencies:
     vector_index: VectorIndex | None = None
     embedder_factory: EmbedderFactory | None = None
     free_bytes_fn: Callable[[], int] | None = None
+    watcher: WorkspaceWatcher | None = None
 
 
 def _default_free_bytes(workspace_root: Path) -> int:
@@ -103,6 +105,9 @@ class IndexingService:
         )
         self._embedder_factory = custom.embedder_factory
         self._free_bytes_fn = custom.free_bytes_fn or (lambda: _default_free_bytes(self._root))
+        self._watcher: WorkspaceWatcher = custom.watcher or DebouncedWorkspaceWatcher(
+            self._root, settings=self._settings
+        )
 
     def __enter__(self) -> "IndexingService":
         return self
@@ -119,6 +124,52 @@ class IndexingService:
         """Close underlying index and vector connections cleanly."""
         self._store.close()
         self._vectors.close()
+
+    def sync_paths(
+        self,
+        rel_paths: Sequence[str],
+        *,
+        mode: IndexingMode = IndexingMode.INSTANT,
+    ) -> IncrementalSyncResult:
+        """Sync one coalesced batch of added, edited, or deleted files in <1s."""
+        sync_ctx = SyncContext(
+            workspace_root=self._root,
+            settings=self._settings,
+            parser=self._parser,
+            store=self._store,
+            vectors=self._vectors,
+            embedder_factory=self._embedder_factory,
+            clock=self._clock,
+        )
+        return sync_changed_workspace_paths(
+            sync_ctx, rel_paths, embed_changes=resolve_embed_flag(mode)
+        )
+
+    def watch(
+        self,
+        *,
+        mode: IndexingMode = IndexingMode.INSTANT,
+        stop_requested: Callable[[], bool] | None = None,
+        on_sync: Callable[[IncrementalSyncResult], None] | None = None,
+    ) -> int:
+        """Watch live file edits continuously until stop_requested returns True."""
+
+        def _handle_batch(batch_paths: Sequence[str]) -> None:
+            sync_result = self.sync_paths(batch_paths, mode=mode)
+            if on_sync is not None:
+                on_sync(sync_result)
+
+        return self._watcher.watch(_handle_batch, stop_requested=stop_requested)
+
+    def create_backup(self) -> Path:
+        """Save a verified online .bak snapshot guarding against low disk space."""
+        return create_db_backup(
+            self._root, settings=self._settings, free_bytes_fn=self._free_bytes_fn
+        )
+
+    def recover_index(self) -> RecoveryResult:
+        """Run 3-tier non-destructive repair, .bak restore, or fresh rebuild fallback."""
+        return repair_sqlite_non_destructive(self._root, settings=self._settings, clock=self._clock)
 
     def index(
         self,
@@ -211,9 +262,18 @@ class IndexingService:
         on_progress: Callable[[IndexingProgress], None] | None,
     ) -> IndexingRunResult:
         mode = checkpoint.mode
-        deleted = self._prune_deleted_files(scan_result.candidates)
-        parsed, skipped, failed, cp, paused, diags = self._run_phase1(
-            scan_result.candidates, checkpoint, pause_requested, on_progress
+        deleted = prune_deleted_files(self._store, scan_result.candidates)
+        p1_ctx = Phase1Context(
+            workspace_root=self._root,
+            parser=self._parser,
+            store=self._store,
+            checkpoints=self._checkpoints,
+            clock=self._clock,
+            pause_requested=pause_requested,
+            on_progress=on_progress,
+        )
+        parsed, skipped, failed, cp, paused, diags = run_phase1_sync(
+            p1_ctx, scan_result.candidates, checkpoint
         )
         if paused:
             return IndexingRunResult(
@@ -266,67 +326,3 @@ class IndexingService:
             paused=p2.paused,
             diagnostics=(*diags, *p2.diagnostics),
         )
-
-    def _prune_deleted_files(self, candidates: tuple[ScannedFileCandidate, ...]) -> int:
-        scanned_paths = {cand.relative_path for cand in candidates}
-        deleted = 0
-        for stale_path in sorted(self._store.list_indexed_files() - scanned_paths):
-            if self._store.delete_file(stale_path):
-                deleted += 1
-        return deleted
-
-    def _run_phase1(
-        self,
-        candidates: tuple[ScannedFileCandidate, ...],
-        checkpoint: IndexingCheckpoint,
-        pause_requested: Callable[[], bool] | None,
-        on_progress: Callable[[IndexingProgress], None] | None,
-    ) -> tuple[int, int, int, IndexingCheckpoint, bool, list[str]]:
-        parsed, skipped, failed = 0, 0, 0
-        diagnostics: list[str] = []
-        active = checkpoint
-        started = time.monotonic()
-        total = len(candidates)
-        for idx, cand in enumerate(candidates, start=1):
-            if is_pause_signaled(self._checkpoints, pause_requested):
-                paused_cp = pause_checkpoint(
-                    active, updated_at=self._clock(), note="paused by user"
-                )
-                self._checkpoints.save_checkpoint(paused_cp)
-                return parsed, skipped, failed, paused_cp, True, diagnostics
-            status, note = self._sync_single_file(cand)
-            if status == "parsed":
-                parsed += 1
-            elif status == "skipped":
-                skipped += 1
-            else:
-                failed += 1
-                diagnostics.append(note)
-            active = active.model_copy(
-                update={
-                    "phase": 1,
-                    "last_file_path": cand.relative_path,
-                    "processed_files": idx,
-                    "updated_at": self._clock(),
-                }
-            )
-            if idx % 25 == 0 or idx == total:
-                self._checkpoints.save_checkpoint(active)
-            emit_phase1_progress(on_progress, active, total, started)
-        return parsed, skipped, failed, active, False, diagnostics
-
-    def _sync_single_file(self, cand: ScannedFileCandidate) -> tuple[str, str]:
-        abs_path = self._root / cand.relative_path
-        try:
-            raw_bytes = abs_path.read_bytes()
-        except OSError as exc:
-            return "failed", f"{cand.relative_path}: {exc}"
-        existing = self._store.get_file_skeleton(cand.relative_path)
-        if existing is not None and existing.file_hash == file_bytes_hash(raw_bytes):
-            return "skipped", ""
-        try:
-            parsed_file = self._parser.parse_file(cand.relative_path, raw_bytes, self._clock())
-            self._store.upsert_parsed_file(parsed_file)
-            return "parsed", ""
-        except (MagallanError, OSError) as exc:
-            return "failed", f"{cand.relative_path}: {exc}"

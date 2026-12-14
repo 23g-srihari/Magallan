@@ -9,6 +9,7 @@ from magallan.ports.scanner import WorkspaceScanner
 from magallan.ports.storage import IndexStore
 from magallan.ports.tokens import TokenCounter
 from magallan.ports.vectors import VectorIndex
+from magallan.ports.watcher import WorkspaceWatcher
 from magallan.ports.zoom import GitChangeReader, ZoomIndexReader
 
 __all__ = [
@@ -22,5 +23,6 @@ __all__ = [
     "TokenCounter",
     "VectorIndex",
     "WorkspaceScanner",
+    "WorkspaceWatcher",
     "ZoomIndexReader",
 ]
