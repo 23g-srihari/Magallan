@@ -1,6 +1,7 @@
 """OS AppData directory provisioning and workspace sidecar metadata I/O."""
 
 import os
+import shutil
 from pathlib import Path
 
 from magallan.adapters.storage.sqlite_health import inspect_db_readonly
@@ -9,11 +10,13 @@ from magallan.config import MagallanSettings, load_settings
 from magallan.domain.indexing import (
     INDEX_DB_FILENAME,
     WORKSPACE_META_FILENAME,
+    PruneWorkspacesResult,
     WorkspaceEntryStatus,
     WorkspaceIndexEntry,
     WorkspaceIndexRecord,
     build_workspace_folder_name,
     build_workspace_record,
+    is_prunable_workspace_entry,
     resolve_os_indexes_root,
 )
 from magallan.errors import StorageError
@@ -183,3 +186,58 @@ def list_stored_workspaces(
         entries.append(_inspect_workspace_entry(entry_dir, effective))
     entries.sort(key=lambda entry: (entry.workspace_root.lower(), entry.folder_key.lower()))
     return tuple(entries)
+
+
+def find_prunable_workspaces(
+    *,
+    base_settings: MagallanSettings | None = None,
+    data_dir_override: Path | None = None,
+) -> tuple[WorkspaceIndexEntry, ...]:
+    """Return stored workspace indexes whose repository directory no longer exists."""
+    entries = list_stored_workspaces(
+        base_settings=base_settings, data_dir_override=data_dir_override
+    )
+    prunable: list[WorkspaceIndexEntry] = []
+    for entry in entries:
+        repo_exists = entry.workspace_root != "<unknown>" and Path(entry.workspace_root).is_dir()
+        if is_prunable_workspace_entry(entry, repo_dir_exists=repo_exists):
+            prunable.append(entry)
+    return tuple(prunable)
+
+
+def prune_stored_workspaces(
+    *,
+    dry_run: bool = False,
+    base_settings: MagallanSettings | None = None,
+    data_dir_override: Path | None = None,
+) -> PruneWorkspacesResult:
+    """Delete leftover AppData index directories whose source repos are gone."""
+    candidates = find_prunable_workspaces(
+        base_settings=base_settings, data_dir_override=data_dir_override
+    )
+    if dry_run or not candidates:
+        return PruneWorkspacesResult(
+            candidates=candidates,
+            freed_bytes=sum(entry.size_bytes for entry in candidates),
+            dry_run=dry_run,
+        )
+    indexes_root = resolve_global_indexes_root(data_dir_override=data_dir_override)
+    removed: list[WorkspaceIndexEntry] = []
+    failed: list[tuple[str, str]] = []
+    for entry in candidates:
+        target_dir = (indexes_root / entry.folder_key).resolve(strict=False)
+        if target_dir.parent != indexes_root or target_dir.is_symlink() or not target_dir.is_dir():
+            failed.append((entry.folder_key, f"Unsafe or missing target path: {target_dir}"))
+            continue
+        try:
+            shutil.rmtree(target_dir)
+            removed.append(entry)
+        except OSError as exc:
+            failed.append((entry.folder_key, str(exc)))
+    return PruneWorkspacesResult(
+        candidates=candidates,
+        removed=tuple(removed),
+        failed=tuple(failed),
+        freed_bytes=sum(entry.size_bytes for entry in removed),
+        dry_run=False,
+    )

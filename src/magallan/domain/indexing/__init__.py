@@ -58,6 +58,7 @@ from magallan.domain.indexing.scan_contracts import (
 from magallan.domain.indexing.storage_home import (
     INDEX_DB_FILENAME,
     WORKSPACE_META_FILENAME,
+    PruneWorkspacesResult,
     WorkspaceEntryStatus,
     WorkspaceIndexEntry,
     WorkspaceIndexRecord,
@@ -66,6 +67,7 @@ from magallan.domain.indexing.storage_home import (
     canonical_workspace_key,
     compute_workspace_hash,
     format_bytes_human,
+    is_prunable_workspace_entry,
     resolve_os_indexes_root,
     sanitize_repo_slug,
 )
@@ -115,6 +117,7 @@ __all__ = [
     "IndexingMode",
     "IndexingProgress",
     "IndexingRunResult",
+    "PruneWorkspacesResult",
     "RawFileEvent",
     "RecoveryMethod",
     "RecoveryResult",
@@ -152,6 +155,7 @@ __all__ = [
     "has_codebase_manifest_entry",
     "has_project_manifest_name",
     "is_dangerous_broad_root",
+    "is_prunable_workspace_entry",
     "matches_ignore_rules",
     "parse_ignore_lines",
     "pause_checkpoint",

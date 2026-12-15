@@ -136,6 +136,29 @@ class WorkspaceIndexEntry(MagallanContract):
         return "Empty"
 
 
+class PruneWorkspacesResult(MagallanContract):
+    """Outcome summary from previewing or deleting stale global workspace indexes."""
+
+    candidates: tuple[WorkspaceIndexEntry, ...] = ()
+    removed: tuple[WorkspaceIndexEntry, ...] = ()
+    failed: tuple[tuple[str, str], ...] = ()
+    freed_bytes: int = Field(default=0, strict=True, ge=0)
+    dry_run: bool = False
+
+
+def is_prunable_workspace_entry(
+    entry: WorkspaceIndexEntry,
+    *,
+    repo_dir_exists: bool,
+) -> bool:
+    """Return True when a stored index belongs to a missing or orphan repository."""
+    if entry.status in {WorkspaceEntryStatus.MISSING_REPO, WorkspaceEntryStatus.ORPHAN}:
+        return True
+    if entry.status == WorkspaceEntryStatus.CORRUPT_DB:
+        return entry.workspace_root == "<unknown>" or not repo_dir_exists
+    return False
+
+
 def format_bytes_human(size_bytes: int) -> str:
     """Format byte counts cleanly as B, KB, MB, or GB."""
     if size_bytes < BYTES_PER_KIB:

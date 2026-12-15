@@ -80,13 +80,14 @@ CORE_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "Setup & Workspaces",
         "prune",
         "Remove leftover indexes for repo folders that no longer exist.",
-        "magallan prune [--dry-run] [--yes]",
+        "magallan prune [--dry-run] [--yes] [--json]",
         "magallan prune --dry-run",
         options=(
             CliOptionSpec("--dry-run", "Preview which indexes would be removed first."),
             OPT_YES,
+            OPT_JSON,
         ),
-        status="next",
+        status="ready",
     ),
     CliCommandSpec(
         "config",
