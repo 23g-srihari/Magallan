@@ -5,8 +5,11 @@ import sys
 import unicodedata
 from collections.abc import Mapping
 from datetime import datetime
+from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
+
+from pydantic import Field
 
 from magallan.domain.contracts import MagallanContract
 from magallan.domain.contracts.base import require_non_blank, require_utc_datetime
@@ -15,6 +18,7 @@ WORKSPACE_META_FILENAME = "workspace.json"
 INDEX_DB_FILENAME = "index.db"
 MAX_SLUG_CHARS = 40
 HASH_SUFFIX_CHARS = 12
+BYTES_PER_KIB = 1024
 NON_SLUG_PATTERN = re.compile(r"[^a-z0-9]+")
 
 
@@ -98,6 +102,51 @@ def resolve_os_indexes_root(
     xdg_data = env_map.get("XDG_DATA_HOME", "").strip()
     base = Path(xdg_data).expanduser() if xdg_data else (home / ".local" / "share")
     return base.resolve(strict=False) / "magallan" / "indexes"
+
+
+class WorkspaceEntryStatus(StrEnum):
+    """Health and existence status for one stored workspace index directory."""
+
+    OK = "ok"
+    EMPTY = "empty"
+    MISSING_REPO = "missing-repo"
+    CORRUPT_DB = "corrupt-db"
+    ORPHAN = "orphan"
+
+
+class WorkspaceIndexEntry(MagallanContract):
+    """Summary of one indexed repository discovered in global storage."""
+
+    folder_key: str
+    workspace_root: str
+    status: WorkspaceEntryStatus
+    total_files: int = Field(default=0, strict=True, ge=0)
+    total_symbols: int = Field(default=0, strict=True, ge=0)
+    embedded_symbols: int = Field(default=0, strict=True, ge=0)
+    size_bytes: int = Field(default=0, strict=True, ge=0)
+    db_path: str
+
+    @property
+    def mode_label(self) -> str:
+        """Return human label showing whether Smart AI vectors, Fast AST, or Empty."""
+        if self.embedded_symbols > 0:
+            return "Smart AI"
+        if self.total_files > 0:
+            return "Fast"
+        return "Empty"
+
+
+def format_bytes_human(size_bytes: int) -> str:
+    """Format byte counts cleanly as B, KB, MB, or GB."""
+    if size_bytes < BYTES_PER_KIB:
+        return f"{size_bytes} B"
+    kb_val = size_bytes / float(BYTES_PER_KIB)
+    if kb_val < BYTES_PER_KIB:
+        return f"{kb_val:.1f} KB"
+    mb_val = kb_val / float(BYTES_PER_KIB)
+    if mb_val < BYTES_PER_KIB:
+        return f"{mb_val:.1f} MB"
+    return f"{mb_val / float(BYTES_PER_KIB):.2f} GB"
 
 
 def build_workspace_record(

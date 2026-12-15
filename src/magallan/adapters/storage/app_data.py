@@ -3,11 +3,14 @@
 import os
 from pathlib import Path
 
+from magallan.adapters.storage.sqlite_health import inspect_db_readonly
 from magallan.clock import utc_now
 from magallan.config import MagallanSettings, load_settings
 from magallan.domain.indexing import (
     INDEX_DB_FILENAME,
     WORKSPACE_META_FILENAME,
+    WorkspaceEntryStatus,
+    WorkspaceIndexEntry,
     WorkspaceIndexRecord,
     build_workspace_folder_name,
     build_workspace_record,
@@ -96,3 +99,87 @@ def resolve_workspace_storage_settings(
         _write_workspace_record(target_dir, record)
     db_path = target_dir / INDEX_DB_FILENAME
     return effective.model_copy(update={"index_storage_dir": str(target_dir)}), record, db_path
+
+
+def _measure_dir_bytes(target_dir: Path) -> int:
+    total = 0
+    try:
+        with os.scandir(target_dir) as entries:
+            for item_entry in entries:
+                if item_entry.is_file(follow_symlinks=False):
+                    total += item_entry.stat(follow_symlinks=False).st_size
+    except OSError:
+        return total
+    return total
+
+
+def _classify_workspace_status(
+    *,
+    db_exists: bool,
+    is_healthy: bool,
+    total_files: int,
+    has_record: bool,
+    repo_exists: bool,
+) -> WorkspaceEntryStatus:
+    if db_exists and not is_healthy:
+        return WorkspaceEntryStatus.CORRUPT_DB
+    if not has_record:
+        return WorkspaceEntryStatus.ORPHAN
+    if not repo_exists:
+        return WorkspaceEntryStatus.MISSING_REPO
+    if not db_exists or total_files == 0:
+        return WorkspaceEntryStatus.EMPTY
+    return WorkspaceEntryStatus.OK
+
+
+def _inspect_workspace_entry(entry_dir: Path, settings: MagallanSettings) -> WorkspaceIndexEntry:
+    db_path = entry_dir / INDEX_DB_FILENAME
+    record = read_workspace_record(entry_dir)
+    repo_root = record.workspace_root if record is not None else "<unknown>"
+    repo_exists = record is not None and Path(record.workspace_root).is_dir()
+    health = inspect_db_readonly(db_path, settings)
+    status = _classify_workspace_status(
+        db_exists=health.db_exists,
+        is_healthy=health.is_healthy,
+        total_files=health.total_files,
+        has_record=record is not None,
+        repo_exists=repo_exists,
+    )
+    return WorkspaceIndexEntry(
+        folder_key=entry_dir.name,
+        workspace_root=repo_root,
+        status=status,
+        total_files=health.total_files,
+        total_symbols=health.total_symbols,
+        embedded_symbols=health.embedded_symbols,
+        size_bytes=_measure_dir_bytes(entry_dir),
+        db_path=db_path.as_posix(),
+    )
+
+
+def list_stored_workspaces(
+    *,
+    base_settings: MagallanSettings | None = None,
+    data_dir_override: Path | None = None,
+) -> tuple[WorkspaceIndexEntry, ...]:
+    """Scan global index directories and return sorted metadata, counts, and disk usage."""
+    indexes_root = resolve_global_indexes_root(data_dir_override=data_dir_override)
+    if not indexes_root.is_dir():
+        return ()
+    effective = base_settings or load_settings()
+    entries: list[WorkspaceIndexEntry] = []
+    try:
+        candidates = sorted(
+            (
+                Path(item_entry.path)
+                for item_entry in os.scandir(indexes_root)
+                if item_entry.is_dir(follow_symlinks=False)
+            ),
+            key=lambda candidate: candidate.name.lower(),
+        )
+    except OSError:
+        return ()
+    for entry_dir in candidates:
+        entries.append(_inspect_workspace_entry(entry_dir, effective))
+    entries.sort(key=lambda entry: (entry.workspace_root.lower(), entry.folder_key.lower()))
+    return tuple(entries)

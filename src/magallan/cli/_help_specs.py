@@ -73,7 +73,7 @@ CORE_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "magallan workspaces [--json]",
         "magallan workspaces",
         options=(OPT_JSON,),
-        status="next",
+        status="ready",
     ),
     CliCommandSpec(
         "prune",

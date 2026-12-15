@@ -1,6 +1,7 @@
 """Magallan command-line entrypoint routing commands and clean help output."""
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from importlib.metadata import PackageNotFoundError, version
@@ -8,12 +9,13 @@ from pathlib import Path
 from typing import TextIO
 
 from magallan.adapters.mcp import serve_mcp_stdio
-from magallan.adapters.storage import resolve_global_indexes_root
+from magallan.adapters.storage import list_stored_workspaces, resolve_global_indexes_root
 from magallan.cli.help_catalog import (
     COMMANDS_BY_NAME,
     render_cli_help,
     suggest_closest_command,
 )
+from magallan.domain.indexing import WorkspaceEntryStatus, format_bytes_human
 from magallan.domain.parsing import supported_languages
 
 
@@ -51,10 +53,48 @@ def _handle_serve(args: Sequence[str], _out: TextIO, _err: TextIO) -> int:
     return serve_mcp_stdio(workspace_root=root, local=bool(parsed.local))
 
 
+def _handle_workspaces(args: Sequence[str], out: TextIO, _err: TextIO) -> int:
+    parser = argparse.ArgumentParser(prog="magallan workspaces")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    parsed = parser.parse_args(list(args))
+    entries = list_stored_workspaces()
+    if parsed.as_json:
+        print(json.dumps([entry.model_dump(mode="json") for entry in entries], indent=2), file=out)
+        return 0
+    indexes_root = resolve_global_indexes_root().as_posix()
+    if not entries:
+        print(f"No indexed repositories found in {indexes_root}.", file=out)
+        return 0
+    print(f"Indexed repositories in {indexes_root}:", file=out)
+    total_bytes = 0
+    needs_prune = False
+    for entry in entries:
+        total_bytes += entry.size_bytes
+        if entry.status in {WorkspaceEntryStatus.MISSING_REPO, WorkspaceEntryStatus.ORPHAN}:
+            needs_prune = True
+        repo_label = (
+            Path(entry.workspace_root).name if entry.workspace_root != "<unknown>" else "<unknown>"
+        )
+        size_label = format_bytes_human(entry.size_bytes)
+        print(
+            f"  {repo_label:<18} {entry.total_files:>5} files  {entry.total_symbols:>6} symbols  "
+            f"{entry.mode_label:<8} {size_label:>8}  [{entry.status.value}]  "
+            f"{entry.workspace_root}",
+            file=out,
+        )
+    print(f"Total: {len(entries)} workspace(s), {format_bytes_human(total_bytes)}", file=out)
+    if needs_prune:
+        print(
+            "Tip: Run 'magallan prune --dry-run' to clean up missing-repo/orphan entries.", file=out
+        )
+    return 0
+
+
 _READY_HANDLERS = {
     "version": _handle_version,
     "--version": _handle_version,
     "-v": _handle_version,
+    "workspaces": _handle_workspaces,
     "serve": _handle_serve,
 }
 
@@ -87,7 +127,7 @@ def run_cli(
     if spec is not None:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
-            f"Currently available: help, version, serve. Run 'magallan help'.",
+            f"Currently available: help, version, workspaces, serve. Run 'magallan help'.",
             file=err,
         )
         return 2

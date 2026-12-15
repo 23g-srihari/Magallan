@@ -1,6 +1,7 @@
 """SQLite storage adapters implementing Magallan IndexStore, VectorIndex, and Zoom readers."""
 
 from magallan.adapters.storage.app_data import (
+    list_stored_workspaces,
     read_workspace_record,
     resolve_global_indexes_root,
     resolve_workspace_storage_settings,
@@ -26,6 +27,7 @@ __all__ = [
     "SqliteVectorIndex",
     "SqliteZoomReader",
     "create_db_backup",
+    "list_stored_workspaces",
     "read_workspace_record",
     "repair_sqlite_non_destructive",
     "resolve_backup_path",
