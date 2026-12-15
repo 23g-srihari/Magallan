@@ -9,7 +9,7 @@ from typing import TypeVar
 from magallan.adapters.storage.schema import apply_connection_pragmas
 from magallan.adapters.storage.sqlite_fts import SYMBOL_SELECT_COLUMNS, _row_to_symbol_chunk
 from magallan.adapters.storage.sqlite_health import (
-    resolve_workspace_db_path,
+    resolve_settings_db_path,
     validate_workspace_root,
 )
 from magallan.config import MagallanSettings, load_settings
@@ -30,9 +30,7 @@ class SqliteEmbeddingQueue:
     ) -> None:
         self._settings = settings or load_settings()
         self._workspace_root = validate_workspace_root(workspace_root)
-        self._db_path = resolve_workspace_db_path(
-            self._workspace_root, self._settings.db_relative_path
-        )
+        self._db_path = resolve_settings_db_path(self._workspace_root, self._settings)
 
     def __enter__(self) -> "SqliteEmbeddingQueue":
         return self

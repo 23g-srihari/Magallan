@@ -168,10 +168,11 @@ def configure_stdio_streams() -> None:
                 continue
 
 
-def serve_mcp_stdio(workspace_root: Path | None = None) -> int:
-    """Start Magallan FastMCP over stdio transport cleanly closing runtime handles."""
+def serve_mcp_stdio(workspace_root: Path | None = None, *, local: bool = False) -> int:
+    """Start Magallan FastMCP over stdio transport using AppData (default) or --local DB."""
     configure_stdio_streams()
     with McpWorkspaceRuntime(default_root=workspace_root) as runtime:
+        runtime.configure_auto_index(use_global_storage=not local)
         server = create_mcp_server(runtime)
         server.run(transport="stdio")
     return 0

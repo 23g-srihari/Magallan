@@ -55,16 +55,25 @@ def validate_workspace_root(workspace_root: Path) -> Path:
     return workspace_root.resolve()
 
 
-def resolve_workspace_db_path(resolved_root: Path, db_relative_path: str) -> Path:
-    """Resolve DB path strictly inside resolved_root, blocking escapes and directory collisions."""
-    resolved_db = (resolved_root / db_relative_path).resolve(strict=False)
-    if not resolved_db.is_relative_to(resolved_root):
-        raise StorageError(
-            "Database path escapes workspace root.",
-            code="invalid_db_path",
-            context={"db_path": str(resolved_db)},
-            retryable=False,
-        )
+def resolve_workspace_db_path(
+    resolved_root: Path,
+    db_relative_path: str,
+    *,
+    index_storage_dir: str | None = None,
+) -> Path:
+    """Resolve DB path in global storage dir or strictly inside resolved_root."""
+    if index_storage_dir is not None:
+        base_dir = Path(index_storage_dir).expanduser().resolve(strict=False)
+        resolved_db = (base_dir / "index.db").resolve(strict=False)
+    else:
+        resolved_db = (resolved_root / db_relative_path).resolve(strict=False)
+        if not resolved_db.is_relative_to(resolved_root):
+            raise StorageError(
+                "Database path escapes workspace root.",
+                code="invalid_db_path",
+                context={"db_path": str(resolved_db)},
+                retryable=False,
+            )
     if resolved_db.exists() and resolved_db.is_dir():
         raise StorageError(
             f"Database path points to a directory: {resolved_db}",
@@ -73,6 +82,15 @@ def resolve_workspace_db_path(resolved_root: Path, db_relative_path: str) -> Pat
             retryable=False,
         )
     return resolved_db
+
+
+def resolve_settings_db_path(resolved_root: Path, settings: MagallanSettings) -> Path:
+    """Resolve index.db path from settings supporting both AppData and local modes."""
+    return resolve_workspace_db_path(
+        resolved_root,
+        settings.db_relative_path,
+        index_storage_dir=settings.index_storage_dir,
+    )
 
 
 def unlink_db_artifacts(db_path: Path) -> None:

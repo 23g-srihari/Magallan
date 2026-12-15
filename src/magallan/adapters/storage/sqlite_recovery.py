@@ -21,7 +21,7 @@ from magallan.adapters.storage.sqlite_fts import (
     sync_symbols_fts,
 )
 from magallan.adapters.storage.sqlite_health import (
-    resolve_workspace_db_path,
+    resolve_settings_db_path,
     unlink_db_artifacts,
     validate_workspace_root,
 )
@@ -45,7 +45,7 @@ def resolve_backup_path(
     """Return validated backup snapshot path alongside index.db."""
     effective = settings or load_settings()
     root = validate_workspace_root(workspace_root)
-    db_path = resolve_workspace_db_path(root, effective.db_relative_path)
+    db_path = resolve_settings_db_path(root, effective)
     return db_path.with_name(f"{db_path.name}{BACKUP_SUFFIX}")
 
 
@@ -76,7 +76,7 @@ def create_db_backup(
     """Create a safe online SQLite snapshot (.bak) after verifying free SSD space."""
     effective = settings or load_settings()
     root = validate_workspace_root(workspace_root)
-    db_path = resolve_workspace_db_path(root, effective.db_relative_path)
+    db_path = resolve_settings_db_path(root, effective)
     if not db_path.is_file():
         raise StorageError(f"Cannot back up missing index database: {db_path}")
     free_bytes = free_bytes_fn() if free_bytes_fn is not None else shutil.disk_usage(root).free
@@ -112,7 +112,7 @@ def restore_db_from_backup(
     """Restore index.db from .bak only after validating the snapshot's integrity."""
     effective = settings or load_settings()
     root = validate_workspace_root(workspace_root)
-    db_path = resolve_workspace_db_path(root, effective.db_relative_path)
+    db_path = resolve_settings_db_path(root, effective)
     bak_path = resolve_backup_path(root, effective)
     if not _verify_sqlite_file(bak_path, effective):
         return False
@@ -196,7 +196,7 @@ def repair_sqlite_non_destructive(
     """Attempt healthy check -> in-place FTS5/REINDEX repair -> .bak restore -> rebuild."""
     effective = settings or load_settings()
     root = validate_workspace_root(workspace_root)
-    db_path = resolve_workspace_db_path(root, effective.db_relative_path)
+    db_path = resolve_settings_db_path(root, effective)
     with SqliteIndexStore(root, settings=effective, clock=clock) as store:
         health = store.health()
         if health.is_healthy:

@@ -9,7 +9,7 @@ from typing import TypeVar
 from magallan.adapters.storage.schema import apply_connection_pragmas, load_sqlite_vec
 from magallan.adapters.storage.sqlite_health import (
     inspect_db_readonly,
-    resolve_workspace_db_path,
+    resolve_settings_db_path,
     validate_workspace_root,
 )
 from magallan.adapters.storage.sqlite_vectors import (
@@ -43,10 +43,7 @@ class SqliteVectorIndex:
     ) -> None:
         self._settings = settings or load_settings()
         self._workspace_root = validate_workspace_root(workspace_root)
-        self._db_path = resolve_workspace_db_path(
-            self._workspace_root,
-            self._settings.db_relative_path,
-        )
+        self._db_path = resolve_settings_db_path(self._workspace_root, self._settings)
         self._connection: sqlite3.Connection | None = None
 
     @property
@@ -147,10 +144,7 @@ class SqliteVectorIndex:
         )
 
     def _ensure_healthy_rw_connection(self) -> sqlite3.Connection | None:
-        self._db_path = resolve_workspace_db_path(
-            self._workspace_root,
-            self._settings.db_relative_path,
-        )
+        self._db_path = resolve_settings_db_path(self._workspace_root, self._settings)
         if not self._db_path.exists():
             self.close()
             return None

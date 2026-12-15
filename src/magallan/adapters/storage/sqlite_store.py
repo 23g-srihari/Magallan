@@ -34,7 +34,7 @@ from magallan.adapters.storage.sqlite_fts import (
 from magallan.adapters.storage.sqlite_health import (
     inspect_db_readonly,
     normalize_query_path,
-    resolve_workspace_db_path,
+    resolve_settings_db_path,
     unlink_db_artifacts,
     validate_workspace_root,
 )
@@ -72,9 +72,7 @@ class SqliteIndexStore:
         self._settings = settings or load_settings()
         self._clock = clock
         self._workspace_root = validate_workspace_root(workspace_root)
-        self._db_path = resolve_workspace_db_path(
-            self._workspace_root, self._settings.db_relative_path
-        )
+        self._db_path = resolve_settings_db_path(self._workspace_root, self._settings)
         self._connection: sqlite3.Connection | None = None
 
     @property
@@ -101,18 +99,14 @@ class SqliteIndexStore:
 
     def health(self) -> IndexHealth:
         """Inspect index database health read-only without creating or mutating files."""
-        self._db_path = resolve_workspace_db_path(
-            self._workspace_root, self._settings.db_relative_path
-        )
+        self._db_path = resolve_settings_db_path(self._workspace_root, self._settings)
         return inspect_db_readonly(self._db_path, self._settings)
 
     def bootstrap(self) -> IndexHealth:
         """Ensure a healthy WAL-tuned database exists, self-healing if corrupt or mismatched."""
         created_at = require_utc_datetime(self._clock())
         self.close()
-        self._db_path = resolve_workspace_db_path(
-            self._workspace_root, self._settings.db_relative_path
-        )
+        self._db_path = resolve_settings_db_path(self._workspace_root, self._settings)
         existing = inspect_db_readonly(self._db_path, self._settings)
         if existing.is_healthy:
             self._connection = self._open_rw_connection()

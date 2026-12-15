@@ -131,6 +131,7 @@ class MagallanSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     db_relative_path: str = DEFAULT_DB_RELATIVE_PATH
+    index_storage_dir: str | None = None
     token_encoding: str = DEFAULT_TOKEN_ENCODING
     max_tokens: int = Field(
         default=DEFAULT_MAX_TOKENS,
@@ -247,7 +248,12 @@ class MagallanSettings(BaseModel):
             raise ValueError("Configuration string field must not be blank.")
         return stripped_text
 
-    @field_validator("embedding_cache_dir", "embedding_local_path", "reranker_cache_dir")
+    @field_validator(
+        "index_storage_dir",
+        "embedding_cache_dir",
+        "embedding_local_path",
+        "reranker_cache_dir",
+    )
     @classmethod
     def _reject_blank_or_control_optional_path(cls, candidate_path: str | None) -> str | None:
         if candidate_path is None:

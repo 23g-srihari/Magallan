@@ -14,6 +14,7 @@ from magallan.adapters.storage import (
     SqliteIndexStore,
     SqliteVectorIndex,
     SqliteZoomReader,
+    resolve_workspace_storage_settings,
 )
 from magallan.adapters.tokens import TiktokenCounter
 from magallan.app._mcp_root import ensure_workspace_indexed, resolve_safe_codebase_root
@@ -78,6 +79,8 @@ class McpWorkspaceRuntime:
         self._reranker_builder = reranker_builder
         self._auto_index_max_files = AUTO_INDEX_MAX_FILES
         self._indexing_deps_factory: DepsFactory | None = None
+        self._use_global_storage = False
+        self._data_dir_override: Path | None = None
         self._lock = threading.RLock()
         self._contexts: dict[Path, _WorkspaceContext] = {}
 
@@ -86,10 +89,14 @@ class McpWorkspaceRuntime:
         *,
         max_files: int = AUTO_INDEX_MAX_FILES,
         deps_factory: DepsFactory | None = None,
+        use_global_storage: bool = False,
+        data_dir_override: Path | None = None,
     ) -> None:
-        """Configure auto-index threshold and custom test dependencies."""
+        """Configure auto-index threshold, test deps, and AppData global storage."""
         self._auto_index_max_files = max_files
         self._indexing_deps_factory = deps_factory
+        self._use_global_storage = use_global_storage
+        self._data_dir_override = data_dir_override
 
     def __enter__(self) -> "McpWorkspaceRuntime":
         return self
@@ -110,13 +117,28 @@ class McpWorkspaceRuntime:
         for ctx in cached:
             ctx.close()
 
+    def _effective_settings(
+        self, workspace_root: Path, *, write_meta: bool = True
+    ) -> MagallanSettings:
+        if not self._use_global_storage or self._settings.index_storage_dir is not None:
+            return self._settings
+        effective, _, _ = resolve_workspace_storage_settings(
+            workspace_root,
+            base_settings=self._settings,
+            use_local=False,
+            data_dir_override=self._data_dir_override,
+            write_meta=write_meta,
+        )
+        return effective
+
     def _acquire_context(self, workspace_root: str = "") -> tuple[_WorkspaceContext, str | None]:
         resolved = resolve_safe_codebase_root(
             workspace_root, settings=self._settings, default_root=self._default_root
         )
+        effective_settings = self._effective_settings(resolved, write_meta=True)
         notice = ensure_workspace_indexed(
             resolved,
-            self._settings,
+            effective_settings,
             auto_index_max_files=self._auto_index_max_files,
             deps_factory=self._indexing_deps_factory,
         )
@@ -125,12 +147,12 @@ class McpWorkspaceRuntime:
             if ctx is None:
                 ctx = _WorkspaceContext(
                     root=resolved,
-                    settings=self._settings,
-                    store=SqliteIndexStore(resolved, settings=self._settings),
-                    vectors=SqliteVectorIndex(resolved, settings=self._settings),
-                    zoom_reader=SqliteZoomReader(resolved, settings=self._settings),
-                    checkpoints=SqliteCheckpointStore(resolved, settings=self._settings),
-                    tokens=TiktokenCounter(self._settings.token_encoding),
+                    settings=effective_settings,
+                    store=SqliteIndexStore(resolved, settings=effective_settings),
+                    vectors=SqliteVectorIndex(resolved, settings=effective_settings),
+                    zoom_reader=SqliteZoomReader(resolved, settings=effective_settings),
+                    checkpoints=SqliteCheckpointStore(resolved, settings=effective_settings),
+                    tokens=TiktokenCounter(effective_settings.token_encoding),
                     git_reader=SubprocessGitInspector(resolved),
                 )
                 self._contexts[resolved] = ctx
@@ -264,9 +286,10 @@ class McpWorkspaceRuntime:
         resolved = resolve_safe_codebase_root(
             workspace_root, settings=self._settings, default_root=self._default_root
         )
-        with SqliteIndexStore(resolved, settings=self._settings) as store:
+        effective_settings = self._effective_settings(resolved, write_meta=False)
+        with SqliteIndexStore(resolved, settings=effective_settings) as store:
             health = store.health()
-        checkpoint = SqliteCheckpointStore(resolved, settings=self._settings).load_checkpoint()
+        checkpoint = SqliteCheckpointStore(resolved, settings=effective_settings).load_checkpoint()
         mode_label = (
             "Short-Card AI ready"
             if health.embedded_symbols > 0

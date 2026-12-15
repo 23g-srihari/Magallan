@@ -9,7 +9,7 @@ from typing import TypeVar
 from magallan.adapters.storage.schema import apply_connection_pragmas
 from magallan.adapters.storage.sqlite_health import (
     normalize_query_path,
-    resolve_workspace_db_path,
+    resolve_settings_db_path,
     validate_workspace_root,
 )
 from magallan.adapters.storage.sqlite_zoom_graph import (
@@ -42,9 +42,7 @@ class SqliteZoomReader:
     ) -> None:
         self._settings = settings or load_settings()
         self._workspace_root = validate_workspace_root(workspace_root)
-        self._db_path = resolve_workspace_db_path(
-            self._workspace_root, self._settings.db_relative_path
-        )
+        self._db_path = resolve_settings_db_path(self._workspace_root, self._settings)
 
     def __enter__(self) -> "SqliteZoomReader":
         return self
@@ -175,9 +173,7 @@ class SqliteZoomReader:
         query_fn: Callable[[sqlite3.Connection], _ZoomQueryT],
         default_value: _ZoomQueryT,
     ) -> _ZoomQueryT:
-        self._db_path = resolve_workspace_db_path(
-            self._workspace_root, self._settings.db_relative_path
-        )
+        self._db_path = resolve_settings_db_path(self._workspace_root, self._settings)
         if not self._db_path.exists():
             return default_value
         ro_uri = f"{self._db_path.as_uri()}?mode=ro"
