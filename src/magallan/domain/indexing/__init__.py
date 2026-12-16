@@ -49,10 +49,14 @@ from magallan.domain.indexing.ignore_matcher import (
     should_prune_directory,
 )
 from magallan.domain.indexing.indexing_plan import (
+    IndexCliStatus,
+    IndexCommandOutcome,
+    IndexCommandPlan,
     IndexingEstimate,
     IndexingMode,
     estimate_indexing_plan,
     format_duration_label,
+    format_fast_smart_choice_prompt,
     format_indexing_choice_prompt,
 )
 from magallan.domain.indexing.progressive_contracts import (
@@ -138,6 +142,9 @@ __all__ = [
     "FtsQueryPlan",
     "IgnoreRule",
     "IncrementalSyncResult",
+    "IndexCliStatus",
+    "IndexCommandOutcome",
+    "IndexCommandPlan",
     "IndexingCheckpoint",
     "IndexingEstimate",
     "IndexingMode",
@@ -182,6 +189,7 @@ __all__ = [
     "fail_checkpoint",
     "format_bytes_human",
     "format_duration_label",
+    "format_fast_smart_choice_prompt",
     "format_indexing_choice_prompt",
     "format_skeleton_fts_fields",
     "format_symbol_fts_fields",

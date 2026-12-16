@@ -7,7 +7,12 @@ from magallan.cli import run_cli
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Execute the Magallan CLI entrypoint cleanly."""
-    return run_cli(argv)
+    try:
+        return run_cli(argv)
+    except KeyboardInterrupt:
+        return 130
+    except BrokenPipeError:
+        return 0
 
 
 if __name__ == "__main__":

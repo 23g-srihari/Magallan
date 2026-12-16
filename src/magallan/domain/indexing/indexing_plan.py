@@ -119,12 +119,88 @@ def format_indexing_choice_prompt(estimate: IndexingEstimate) -> str:
     )
     return "\n".join(
         (
-            f"Found {estimate.total_files} files (~{estimate.estimated_symbols} symbols, "
-            f"~{est_mb:.1f} MB index | {hw_note}):",
+            f"Found {estimate.total_files} files (~{est_mb:.1f} MB index size | {hw_note}):",
             f"  [1] Instant Mode (default): "
             f"{format_duration_label(estimate.instant_est_seconds)} "
             "— all 8 zoom levels + exact/FTS5 (~75-85% Recall@5), 0 AI wait.",
             f"  [2] Short-Card AI Mode: Instant + semantic vectors ({ai_time}) "
             "— full conceptual + keyword hybrid (~90%+ Recall@5).",
+        )
+    )
+
+
+class IndexCliStatus(StrEnum):
+    """Structured outcome state returned by magallan index across terminal and IDEs."""
+
+    INDEXED = "indexed"
+    UPGRADED = "upgraded"
+    ALREADY_INDEXED = "already-indexed"
+    PAUSED_EXISTS = "paused-checkpoint"
+    PAUSED = "paused"
+    CORRUPT_DB = "corrupt-db"
+    EMPTY_REPO = "empty-repo"
+    PLAN_ONLY = "plan"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
+
+
+class IndexCommandPlan(MagallanContract):
+    """Read-only workspace scan, existing index state, and hardware-aware time estimate."""
+
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    existing_mode: str = "none"
+    existing_files: int = Field(default=0, strict=True, ge=0)
+    existing_symbols: int = Field(default=0, strict=True, ge=0)
+    embedded_symbols: int = Field(default=0, strict=True, ge=0)
+    is_corrupt_db: bool = False
+    has_paused_checkpoint: bool = False
+    checkpoint_phase: int = Field(default=0, strict=True, ge=0)
+    checkpoint_mode: str = ""
+    estimate: IndexingEstimate
+    gpu_providers: tuple[str, ...] = ()
+
+
+class IndexCommandOutcome(MagallanContract):
+    """Final execution summary emitted by magallan index for humans and IDE extensions."""
+
+    status: IndexCliStatus
+    mode: str
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    message: str = ""
+    total_files: int = Field(default=0, strict=True, ge=0)
+    parsed_files: int = Field(default=0, strict=True, ge=0)
+    skipped_unchanged_files: int = Field(default=0, strict=True, ge=0)
+    total_symbols: int = Field(default=0, strict=True, ge=0)
+    embedded_symbols: int = Field(default=0, strict=True, ge=0)
+    provider_used: str = ""
+    elapsed_seconds: float = Field(default=0.0, strict=True, ge=0.0)
+    db_size_bytes: int = Field(default=0, strict=True, ge=0)
+    diagnostics: tuple[str, ...] = ()
+
+
+def format_fast_smart_choice_prompt(estimate: IndexingEstimate) -> str:
+    """Render plain-English Fast vs Smart mode menu with hardware times and DB size."""
+    est_mb = estimate.estimated_db_bytes / (1024 * 1024)
+    hw_note = (
+        f"{estimate.cpu_cores} cores, GPU detected"
+        if estimate.has_gpu
+        else f"{estimate.cpu_cores} cores, CPU"
+    )
+    smart_time = (
+        f"{format_duration_label(estimate.short_card_gpu_est_seconds)} GPU"
+        if estimate.has_gpu
+        else f"{format_duration_label(estimate.short_card_cpu_est_seconds)} CPU"
+    )
+    return "\n".join(
+        (
+            f"Found {estimate.total_files} files (~{est_mb:.1f} MB index size | {hw_note}):",
+            f"  [1] Fast Mode (default) : "
+            f"{format_duration_label(estimate.instant_est_seconds)} "
+            "— exact & code structure search, zero AI wait.",
+            f"  [2] Smart Mode          : {smart_time} — adds local AI meaning search.",
         )
     )

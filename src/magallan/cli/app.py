@@ -17,6 +17,7 @@ from magallan.adapters.storage import (
     read_workspace_config_snapshot,
     resolve_global_indexes_root,
 )
+from magallan.cli._index_cmd import handle_index_command
 from magallan.cli._init_cmd import handle_init_command
 from magallan.cli._uninit_cmd import handle_uninit_command
 from magallan.cli.help_catalog import (
@@ -128,7 +129,18 @@ def _confirm_prune(count: int, total_bytes: int, io_ctx: _CliIo) -> tuple[bool, 
         f"Remove {count} stale index(es) and free {format_bytes_human(total_bytes)}? [y/N]: "
     )
     io_ctx.out.flush()
-    answer = io_ctx.inp.readline().strip().lower()
+    try:
+        raw_line = io_ctx.inp.readline()
+    except KeyboardInterrupt:
+        print("\nCancelled.", file=io_ctx.err)
+        return False, 130
+    except EOFError:
+        print("Cancelled.", file=io_ctx.out)
+        return False, 0
+    if raw_line == "":
+        print("\nCancelled.", file=io_ctx.out)
+        return False, 0
+    answer = raw_line.strip().lower()
     if answer in {"y", "yes"}:
         return True, 0
     print("Cancelled.", file=io_ctx.out)
@@ -257,6 +269,10 @@ def _handle_uninit(args: Sequence[str], io_ctx: _CliIo) -> int:
     return handle_uninit_command(args, io_ctx.out, io_ctx.err)
 
 
+def _handle_index(args: Sequence[str], io_ctx: _CliIo) -> int:
+    return handle_index_command(args, io_ctx.out, io_ctx.err, io_ctx.inp)
+
+
 _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "version": _handle_version,
     "--version": _handle_version,
@@ -266,20 +282,12 @@ _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "workspaces": _handle_workspaces,
     "prune": _handle_prune,
     "config": _handle_config,
+    "index": _handle_index,
     "serve": _handle_serve,
 }
 
 
-def run_cli(
-    argv: Sequence[str] | None = None,
-    *,
-    stdout: TextIO | None = None,
-    stderr: TextIO | None = None,
-    stdin: TextIO | None = None,
-) -> int:
-    """Dispatch Magallan CLI subcommands with plain-English help and safe error codes."""
-    io_ctx = _CliIo(out=stdout or sys.stdout, err=stderr or sys.stderr, inp=stdin or sys.stdin)
-    args_list = list(sys.argv[1:] if argv is None else argv)
+def _dispatch_cli(args_list: list[str], io_ctx: _CliIo) -> int:
     if not args_list:
         return _handle_help((), io_ctx)
 
@@ -298,8 +306,8 @@ def run_cli(
     if spec is not None:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
-            f"Currently available: help, version, init, uninit, workspaces, prune, config, serve. "
-            "Run 'magallan help'.",
+            f"Currently available: help, version, init, uninit, workspaces, prune, config, "
+            "index, serve. Run 'magallan help'.",
             file=io_ctx.err,
         )
         return 2
@@ -307,3 +315,22 @@ def run_cli(
     suggestion = f" Did you mean '{hint}'?" if hint else ""
     print(f"Unknown command '{args_list[0]}'.{suggestion} Run 'magallan help'.", file=io_ctx.err)
     return 2
+
+
+def run_cli(
+    argv: Sequence[str] | None = None,
+    *,
+    stdout: TextIO | None = None,
+    stderr: TextIO | None = None,
+    stdin: TextIO | None = None,
+) -> int:
+    """Dispatch Magallan CLI subcommands with plain-English help and safe error codes."""
+    io_ctx = _CliIo(out=stdout or sys.stdout, err=stderr or sys.stderr, inp=stdin or sys.stdin)
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    try:
+        return _dispatch_cli(args_list, io_ctx)
+    except KeyboardInterrupt:
+        print("\nCancelled.", file=io_ctx.err)
+        return 130
+    except BrokenPipeError:
+        return 0
