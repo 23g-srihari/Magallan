@@ -136,6 +136,24 @@ class WorkspaceIndexEntry(MagallanContract):
         return "Empty"
 
 
+class WorkspaceConfigSnapshot(MagallanContract):
+    """Read-only snapshot of resolved workspace storage and auto CPU thread limits."""
+
+    workspace_root: str
+    folder_key: str
+    storage_mode: str
+    indexes_root: str
+    db_path: str
+    db_exists: bool
+    has_magallanignore: bool
+    data_dir_overridden: bool = False
+    detected_cpu_cores: int | None = Field(default=None, strict=True, ge=1)
+    fast_workers: int = Field(strict=True, ge=1)
+    smart_cpu_threads: int = Field(strict=True, ge=1)
+    smart_burst_threads: int = Field(strict=True, ge=1)
+    gpu_providers: tuple[str, ...] = ()
+
+
 class PruneWorkspacesResult(MagallanContract):
     """Outcome summary from previewing or deleting stale global workspace indexes."""
 

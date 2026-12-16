@@ -2,24 +2,31 @@
 
 import os
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 
+from magallan.adapters.embeddings.gpu_probe import detect_gpu_provider_candidates
 from magallan.adapters.storage.sqlite_health import inspect_db_readonly
 from magallan.clock import utc_now
 from magallan.config import MagallanSettings, load_settings
 from magallan.domain.indexing import (
     INDEX_DB_FILENAME,
+    PHASE1_PARALLEL_FILE_THRESHOLD,
     WORKSPACE_META_FILENAME,
     PruneWorkspacesResult,
+    WorkspaceConfigSnapshot,
     WorkspaceEntryStatus,
     WorkspaceIndexEntry,
     WorkspaceIndexRecord,
     build_workspace_folder_name,
     build_workspace_record,
+    compute_cpu_onnx_threads,
+    compute_phase1_worker_count,
+    compute_saturated_onnx_threads,
     is_prunable_workspace_entry,
     resolve_os_indexes_root,
 )
-from magallan.errors import StorageError
+from magallan.errors import ConfigurationError, StorageError
 
 
 def resolve_global_indexes_root(data_dir_override: Path | None = None) -> Path:
@@ -240,4 +247,55 @@ def prune_stored_workspaces(
         failed=tuple(failed),
         freed_bytes=sum(entry.size_bytes for entry in removed),
         dry_run=False,
+    )
+
+
+def read_workspace_config_snapshot(
+    workspace_root: Path,
+    *,
+    use_local: bool = False,
+    data_dir_override: Path | None = None,
+    cpu_count_override: int | None = None,
+    gpu_providers_override: Sequence[str] | None = None,
+) -> WorkspaceConfigSnapshot:
+    """Return read-only workspace storage paths and auto CPU/GPU thread settings."""
+    resolved_root = workspace_root.expanduser().resolve(strict=False)
+    if not resolved_root.is_dir():
+        raise ConfigurationError(
+            f"Workspace directory does not exist: {resolved_root}",
+            code="invalid_workspace_path",
+            context={"workspace_root": str(resolved_root)},
+        )
+    _, record, db_path = resolve_workspace_storage_settings(
+        resolved_root,
+        use_local=use_local,
+        data_dir_override=data_dir_override,
+        write_meta=False,
+    )
+    indexes_root = resolve_global_indexes_root(data_dir_override=data_dir_override)
+    raw_cores = os.cpu_count() if cpu_count_override is None else cpu_count_override
+    detected_cores = raw_cores if (raw_cores is not None and raw_cores > 0) else None
+    gpu_list = (
+        detect_gpu_provider_candidates()
+        if gpu_providers_override is None
+        else tuple(gpu_providers_override)
+    )
+    return WorkspaceConfigSnapshot(
+        workspace_root=record.workspace_root,
+        folder_key=record.folder_key,
+        storage_mode=record.storage_mode,
+        indexes_root=indexes_root.as_posix(),
+        db_path=db_path.as_posix(),
+        db_exists=db_path.is_file(),
+        has_magallanignore=(resolved_root / ".magallanignore").is_file(),
+        data_dir_overridden=bool(
+            data_dir_override is not None or os.environ.get("MAGALLAN_DATA_DIR", "").strip()
+        ),
+        detected_cpu_cores=detected_cores,
+        fast_workers=compute_phase1_worker_count(
+            detected_cores, PHASE1_PARALLEL_FILE_THRESHOLD + 1
+        ),
+        smart_cpu_threads=compute_cpu_onnx_threads(detected_cores),
+        smart_burst_threads=compute_saturated_onnx_threads(detected_cores),
+        gpu_providers=gpu_list,
     )

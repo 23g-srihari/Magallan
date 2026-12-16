@@ -14,6 +14,7 @@ from magallan.adapters.storage import (
     find_prunable_workspaces,
     list_stored_workspaces,
     prune_stored_workspaces,
+    read_workspace_config_snapshot,
     resolve_global_indexes_root,
 )
 from magallan.cli.help_catalog import (
@@ -23,10 +24,12 @@ from magallan.cli.help_catalog import (
 )
 from magallan.domain.indexing import (
     PruneWorkspacesResult,
+    WorkspaceConfigSnapshot,
     WorkspaceEntryStatus,
     format_bytes_human,
 )
 from magallan.domain.parsing import supported_languages
+from magallan.errors import ConfigurationError
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,12 +193,67 @@ def _handle_prune(args: Sequence[str], io_ctx: _CliIo) -> int:
     return _render_prune_outcome(outcome, as_json=bool(parsed.as_json), io_ctx=io_ctx)
 
 
+def _render_config_snapshot(snap: WorkspaceConfigSnapshot, io_ctx: _CliIo) -> int:
+    mode_text = "Local (.magallan/)" if snap.storage_mode == "local" else "Global AppData"
+    db_state = "exists" if snap.db_exists else "not created yet"
+    ignore_text = "present (.magallanignore)" if snap.has_magallanignore else "none"
+    cores_text = (
+        str(snap.detected_cpu_cores)
+        if snap.detected_cpu_cores is not None
+        else "unknown (2-core safe baseline)"
+    )
+    gpu_text = ", ".join(snap.gpu_providers) if snap.gpu_providers else "none detected"
+    override_note = " (MAGALLAN_DATA_DIR)" if snap.data_dir_overridden else ""
+    lines = [
+        "Workspace & Storage",
+        f"  Repo Path       : {snap.workspace_root}",
+        f"  Storage Mode    : {mode_text}",
+        f"  Folder Key      : {snap.folder_key}",
+    ]
+    if snap.storage_mode != "local":
+        lines.append(f"  Indexes Root    : {snap.indexes_root}{override_note}")
+    lines.extend(
+        [
+            f"  Database Path   : {snap.db_path} ({db_state})",
+            f"  Ignore File     : {ignore_text}",
+            "",
+            "CPU, GPU & Worker Threads (auto-tuned)",
+            f"  Logical Cores   : {cores_text}",
+            f"  Fast Workers    : {snap.fast_workers}",
+            f"  Smart CPU       : {snap.smart_cpu_threads} threads "
+            f"(burst up to {snap.smart_burst_threads})",
+            f"  GPU Hardware    : {gpu_text}",
+        ]
+    )
+    print("\n".join(lines), file=io_ctx.out)
+    return 0
+
+
+def _handle_config(args: Sequence[str], io_ctx: _CliIo) -> int:
+    parser = argparse.ArgumentParser(prog="magallan config")
+    parser.add_argument("--workspace", default=".")
+    parser.add_argument("--local", action="store_true")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    parsed = parser.parse_args(list(args))
+
+    try:
+        snap = read_workspace_config_snapshot(Path(parsed.workspace), use_local=bool(parsed.local))
+    except ConfigurationError as exc:
+        print(f"Error: {exc}", file=io_ctx.err)
+        return 2
+    if parsed.as_json:
+        print(snap.model_dump_json(indent=2), file=io_ctx.out)
+        return 0
+    return _render_config_snapshot(snap, io_ctx)
+
+
 _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "version": _handle_version,
     "--version": _handle_version,
     "-v": _handle_version,
     "workspaces": _handle_workspaces,
     "prune": _handle_prune,
+    "config": _handle_config,
     "serve": _handle_serve,
 }
 
@@ -228,7 +286,8 @@ def run_cli(
     if spec is not None:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
-            f"Currently available: help, version, workspaces, prune, serve. Run 'magallan help'.",
+            f"Currently available: help, version, workspaces, prune, config, serve. "
+            "Run 'magallan help'.",
             file=io_ctx.err,
         )
         return 2

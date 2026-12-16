@@ -28,7 +28,9 @@ class CliCommandSpec:
 OPT_WORKSPACE = CliOptionSpec("--workspace PATH", "Target a specific repository folder.")
 OPT_LOCAL = CliOptionSpec("--local", "Store or read index inside .magallan/ in the repo.")
 OPT_JSON = CliOptionSpec("--json", "Print machine-readable JSON output.")
-OPT_MODE = CliOptionSpec("--mode fast|smart", "Use 'fast' (seconds) or 'smart' (local AI).")
+OPT_MODE = CliOptionSpec(
+    "--mode fast|smart", "Use 'fast' (exact search, no AI) or 'smart' (adds local AI)."
+)
 OPT_YES = CliOptionSpec("--yes", "Skip confirmation prompt.")
 OPT_TOKENS = CliOptionSpec("--max-tokens N", "Limit output size to N tokens (default 3000).")
 OPT_LIMIT = CliOptionSpec("--limit N", "Maximum number of matches to return.")
