@@ -224,3 +224,33 @@ class ResumeCommandOutcome(MagallanContract):
     db_size_bytes: int = Field(default=0, strict=True, ge=0)
     message: str = ""
     diagnostics: tuple[str, ...] = ()
+
+
+class RebuildCliStatus(StrEnum):
+    """Structured outcome state returned by magallan rebuild."""
+
+    REBUILT = "rebuilt"
+    EMPTY_REPO = "empty-repo"
+    ALREADY_RUNNING = "already-running"
+    PAUSED = "paused"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
+
+
+class RebuildCommandOutcome(MagallanContract):
+    """Summary returned by magallan rebuild across terminal and IDEs."""
+
+    status: RebuildCliStatus
+    mode: str = "none"
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    replaced_existing: bool = False
+    total_files: int = Field(default=0, strict=True, ge=0)
+    parsed_files: int = Field(default=0, strict=True, ge=0)
+    embedded_symbols: int = Field(default=0, strict=True, ge=0)
+    provider_used: str = ""
+    elapsed_seconds: float = Field(default=0.0, strict=True, ge=0.0)
+    db_size_bytes: int = Field(default=0, strict=True, ge=0)
+    message: str = ""
+    diagnostics: tuple[str, ...] = ()
