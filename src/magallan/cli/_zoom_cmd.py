@@ -12,6 +12,7 @@ from magallan.app._zoom_cli import (
     run_overview_cli,
     run_service_cli,
 )
+from magallan.app._zoom_cli_details import run_outline_cli
 from magallan.cli._init_cmd import repo_label
 from magallan.errors import ConfigurationError
 
@@ -82,7 +83,13 @@ def handle_service_command(args: Sequence[str], out: TextIO, err: TextIO) -> int
     return _run_zoom_cli_command("magallan service", args, run_service_cli, (out, err))
 
 
+def handle_outline_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
+    """Execute magallan outline <file_or_prompt> within strict token budget."""
+    return _run_zoom_cli_command("magallan outline", args, run_outline_cli, (out, err))
+
+
 ZOOM_COMMAND_HANDLERS: dict[str, Callable[[Sequence[str], TextIO, TextIO], int]] = {
     "overview": handle_overview_command,
     "service": handle_service_command,
+    "outline": handle_outline_command,
 }

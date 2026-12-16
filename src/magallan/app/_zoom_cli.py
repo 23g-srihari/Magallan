@@ -257,6 +257,7 @@ __all__ = [
     "ZoomCliOptions",
     "ZoomCliOutcome",
     "ZoomCliStatus",
+    "open_readonly_zoom",
     "run_overview_cli",
     "run_service_cli",
 ]

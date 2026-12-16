@@ -36,7 +36,7 @@ ZOOM_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "magallan outline <file_or_prompt> [--max-tokens N]",
         "magallan outline src/app.py",
         options=COMMON_ZOOM_OPTS,
-        status="step-8.3",
+        status="ready",
     ),
     CliCommandSpec(
         "impact",

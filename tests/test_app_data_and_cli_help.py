@@ -200,5 +200,5 @@ def test_cli_detail_version_and_typo_recovery() -> None:
     assert "Did you mean 'show'?" in help_typo_err.getvalue()
 
     planned_out, planned_err = io.StringIO(), io.StringIO()
-    assert run_cli(["outline"], stdout=planned_out, stderr=planned_err) == 2
-    assert "Unknown or unavailable command 'magallan outline'" in planned_err.getvalue()
+    assert run_cli(["impact"], stdout=planned_out, stderr=planned_err) == 2
+    assert "Unknown or unavailable command 'magallan impact'" in planned_err.getvalue()
