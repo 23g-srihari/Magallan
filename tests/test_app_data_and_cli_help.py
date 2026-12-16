@@ -129,7 +129,9 @@ def test_cli_help_version_all_commands_and_typo_recovery() -> None:
         rendered = out.getvalue()
         for spec in CLI_COMMANDS:
             assert spec.name in rendered
-        assert "Editor Integration (Internal)" in rendered
+        assert "Editor Integration (Internal)" not in rendered
+        assert "serve" not in rendered
+        assert "remove" in rendered
         assert "Code Exploration & Search" in rendered
         assert "Zoom " not in rendered
         assert "status [--live]" in rendered

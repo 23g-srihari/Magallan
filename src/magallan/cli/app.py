@@ -317,7 +317,7 @@ def _dispatch_cli(args_list: list[str], io_ctx: _CliIo) -> int:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
             f"Currently available: help, version, init, uninit, workspaces, prune, remove, config, "
-            "index, sync, watch, pause, resume, rebuild, compact, backup, restore, serve. "
+            "index, sync, watch, pause, resume, rebuild, compact, backup, restore. "
             "Run 'magallan help'.",
             file=io_ctx.err,
         )

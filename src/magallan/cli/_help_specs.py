@@ -2,7 +2,6 @@
 
 from magallan.cli._help_types import (
     COMMAND_GROUPS,
-    COMMON_REPO_OPTS,
     OPT_JSON,
     OPT_LOCAL,
     OPT_MODE,
@@ -294,15 +293,6 @@ HEALTH_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "magallan doctor",
         options=(OPT_WORKSPACE, OPT_LOCAL, OPT_JSON),
         status="next",
-    ),
-    CliCommandSpec(
-        "serve",
-        "Editor Integration (Internal)",
-        "serve",
-        "Start the background MCP server used automatically by AI editors.",
-        "magallan serve [--workspace PATH] [--local]",
-        "magallan serve --workspace .",
-        options=COMMON_REPO_OPTS,
     ),
 )
 

@@ -35,7 +35,6 @@ OPT_YES = CliOptionSpec("--yes", "Skip confirmation prompt.")
 OPT_TOKENS = CliOptionSpec("--max-tokens N", "Limit output size to N tokens (default 3000).")
 OPT_LIMIT = CliOptionSpec("--limit N", "Maximum number of matches to return.")
 
-COMMON_REPO_OPTS = (OPT_WORKSPACE, OPT_LOCAL)
 COMMON_ZOOM_OPTS = (OPT_WORKSPACE, OPT_LOCAL, OPT_TOKENS, OPT_JSON)
 
 COMMAND_GROUPS: tuple[str, ...] = (
@@ -44,5 +43,4 @@ COMMAND_GROUPS: tuple[str, ...] = (
     "Database Care",
     "Code Exploration & Search",
     "Health",
-    "Editor Integration (Internal)",
 )
