@@ -19,6 +19,7 @@ from magallan.adapters.storage import (
 )
 from magallan.cli._backup_cmd import handle_backup_command
 from magallan.cli._compact_cmd import handle_compact_command
+from magallan.cli._doctor_cmd import handle_doctor_command
 from magallan.cli._index_cmd import handle_index_command
 from magallan.cli._init_cmd import handle_init_command
 from magallan.cli._pause_cmd import handle_pause_command
@@ -295,6 +296,7 @@ _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
         args, io_ctx.out, io_ctx.err, io_ctx.inp
     ),
     "status": lambda args, io_ctx: handle_status_command(args, io_ctx.out, io_ctx.err),
+    "doctor": lambda args, io_ctx: handle_doctor_command(args, io_ctx.out, io_ctx.err),
     "serve": _handle_serve,
 }
 

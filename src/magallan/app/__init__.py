@@ -9,6 +9,7 @@ from magallan.app.backup_command import (
 from magallan.app.compact_command import CompactCommandOptions, compact_workspace
 from magallan.app.context_packer import ContextPackService
 from magallan.app.context_zoom import ContextZoomService
+from magallan.app.doctor_command import DoctorCommandOptions, run_workspace_doctor
 from magallan.app.hybrid_search import HybridSearchService
 from magallan.app.index_command import (
     IndexCommandOptions,
@@ -35,6 +36,7 @@ __all__ = [
     "CompactCommandOptions",
     "ContextPackService",
     "ContextZoomService",
+    "DoctorCommandOptions",
     "HybridSearchService",
     "IndexCommandOptions",
     "IndexingDependencies",
@@ -61,6 +63,7 @@ __all__ = [
     "resolve_safe_codebase_root",
     "restore_workspace",
     "resume_workspace",
+    "run_workspace_doctor",
     "sync_workspace",
     "watch_workspace",
 ]

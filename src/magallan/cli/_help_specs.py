@@ -292,7 +292,7 @@ HEALTH_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "magallan doctor [--workspace PATH] [--local] [--json]",
         "magallan doctor",
         options=(OPT_WORKSPACE, OPT_LOCAL, OPT_JSON),
-        status="next",
+        status="ready",
     ),
 )
 

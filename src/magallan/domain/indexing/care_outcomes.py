@@ -143,11 +143,46 @@ class StatusCommandOutcome(MagallanContract):
     message: str = ""
 
 
+class DoctorCheckStatus(StrEnum):
+    """Severity level of an individual magallan doctor diagnostic check."""
+
+    OK = "ok"
+    WARN = "warn"
+    FAIL = "fail"
+
+
+class DoctorCheckItem(MagallanContract):
+    """Single diagnostic check result reported by magallan doctor."""
+
+    key: str
+    label: str
+    status: DoctorCheckStatus
+    summary: str
+    advice: str = ""
+
+
+class DoctorCommandOutcome(MagallanContract):
+    """Full system and workspace diagnostic report returned by magallan doctor."""
+
+    status: DoctorCheckStatus
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    checks: tuple[DoctorCheckItem, ...]
+    passed_count: int = Field(default=0, strict=True, ge=0)
+    warn_count: int = Field(default=0, strict=True, ge=0)
+    fail_count: int = Field(default=0, strict=True, ge=0)
+    message: str = ""
+
+
 __all__ = [
     "BackupCliStatus",
     "BackupCommandOutcome",
     "CompactCliStatus",
     "CompactCommandOutcome",
+    "DoctorCheckItem",
+    "DoctorCheckStatus",
+    "DoctorCommandOutcome",
     "RemoveCliStatus",
     "RemoveCommandOutcome",
     "RestoreCliStatus",
