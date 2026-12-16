@@ -146,6 +146,8 @@ def test_watch_startup_catchup_live_edits_gitignore_folder_delete_and_temp_skip(
     outcome = outcome_box[0]
     assert outcome.status == WatchCliStatus.STOPPED
     assert outcome.batches_synced >= 2
+    assert any(ev.added_files >= 1 for ev in events)
+    assert any(ev.deleted_files >= 2 for ev in events)
 
     cfg, _, _ = resolve_workspace_storage_settings(repo_root, use_local=False)
     store = SqliteIndexStore(repo_root, settings=cfg)

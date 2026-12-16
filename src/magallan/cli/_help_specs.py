@@ -164,10 +164,10 @@ CORE_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "Indexing & Live Sync",
         "pause",
         "Pause a running index job safely so you can resume later.",
-        "magallan pause [--workspace PATH] [--local]",
+        "magallan pause [--workspace PATH] [--local] [--json]",
         "magallan pause",
-        options=COMMON_REPO_OPTS,
-        status="next",
+        options=(OPT_WORKSPACE, OPT_LOCAL, OPT_JSON),
+        status="ready",
     ),
     CliCommandSpec(
         "resume",

@@ -105,7 +105,8 @@ def sync_watch_batch(
     msg = (
         sync_outcome.diagnostics[0]
         if sync_outcome.diagnostics
-        else f"Synced {sync_outcome.parsed_files} updated, {sync_outcome.deleted_files} deleted"
+        else f"Synced {sync_outcome.added_files} added, {sync_outcome.updated_files} updated, "
+        f"{sync_outcome.deleted_files} deleted"
     )
     if on_event is not None:
         on_event(
@@ -113,6 +114,8 @@ def sync_watch_batch(
                 status=WatchCliStatus.FAILED if sync_outcome.diagnostics else WatchCliStatus.SYNCED,
                 mode=mode_label,
                 timestamp=utc_now(),
+                added_files=sync_outcome.added_files,
+                updated_files=sync_outcome.updated_files,
                 parsed_files=sync_outcome.parsed_files,
                 deleted_files=sync_outcome.deleted_files,
                 embedded_symbols=sync_outcome.embedded_symbols,

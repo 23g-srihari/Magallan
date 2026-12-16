@@ -3,6 +3,8 @@
 from magallan.domain.indexing.checkpoint import (
     CheckpointStatus,
     IndexingCheckpoint,
+    PauseCliStatus,
+    PauseCommandOutcome,
     complete_checkpoint,
     fail_checkpoint,
     format_checkpoint_stop_alert,
@@ -162,6 +164,8 @@ __all__ = [
     "InitPlanResult",
     "McpTargetFormat",
     "McpTargetSpec",
+    "PauseCliStatus",
+    "PauseCommandOutcome",
     "PruneWorkspacesResult",
     "RawFileEvent",
     "RecoveryMethod",

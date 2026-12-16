@@ -165,3 +165,28 @@ def format_checkpoint_stop_alert(checkpoint: IndexingCheckpoint | None) -> str |
         else "Run 'magallan resume' to continue."
     )
     return f"Stopped on {stamp} — {reason}. {action}"
+
+
+class PauseCliStatus(StrEnum):
+    """Structured outcome state returned by magallan pause."""
+
+    PAUSED = "paused"
+    ALREADY_PAUSED = "already-paused"
+    NOTHING_RUNNING = "nothing-running"
+    ALREADY_STOPPED = "already-stopped"
+    NOT_INDEXED = "not-indexed"
+    CORRUPT_DB = "corrupt-db"
+
+
+class PauseCommandOutcome(MagallanContract):
+    """Summary returned by magallan pause across terminal and IDEs."""
+
+    status: PauseCliStatus
+    mode: str = "none"
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    phase: int = Field(default=0, strict=True, ge=0)
+    progress_pct: float = Field(default=0.0, strict=True, ge=0.0, le=100.0)
+    paused_at: datetime | None = None
+    message: str = ""

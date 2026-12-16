@@ -53,6 +53,8 @@ class IncrementalSyncResult(MagallanContract):
     """Sub-second sync summary for a coalesced batch of changed workspace paths."""
 
     processed_paths: int = Field(default=0, strict=True, ge=0)
+    added_files: int = Field(default=0, strict=True, ge=0)
+    updated_files: int = Field(default=0, strict=True, ge=0)
     parsed_files: int = Field(default=0, strict=True, ge=0)
     skipped_unchanged_files: int = Field(default=0, strict=True, ge=0)
     deleted_files: int = Field(default=0, strict=True, ge=0)
@@ -141,6 +143,8 @@ class WatchBatchEvent(MagallanContract):
     status: WatchCliStatus
     mode: str
     timestamp: datetime
+    added_files: int = Field(default=0, strict=True, ge=0)
+    updated_files: int = Field(default=0, strict=True, ge=0)
     parsed_files: int = Field(default=0, strict=True, ge=0)
     deleted_files: int = Field(default=0, strict=True, ge=0)
     embedded_symbols: int = Field(default=0, strict=True, ge=0)

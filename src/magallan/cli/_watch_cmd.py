@@ -53,8 +53,8 @@ def _emit_watch_event_line(
     vec_note = f", {event.embedded_symbols} AI vectors" if event.embedded_symbols > 0 else ""
     size_note = format_bytes_human(event.db_size_bytes)
     print(
-        f"[{stamp}] Synced {event.parsed_files} updated, {event.deleted_files} deleted"
-        f"{vec_note} ({size_note}, {event.elapsed_seconds:.2f}s)",
+        f"[{stamp}] Synced {event.added_files} added, {event.updated_files} updated, "
+        f"{event.deleted_files} deleted{vec_note} ({size_note}, {event.elapsed_seconds:.2f}s)",
         file=out,
         flush=True,
     )

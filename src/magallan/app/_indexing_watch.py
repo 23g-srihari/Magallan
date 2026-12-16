@@ -96,13 +96,16 @@ def sync_changed_workspace_paths(
     filtered, pre_deleted = _expand_batch_targets(ctx, raw_paths)
     if not filtered and pre_deleted == 0:
         return IncrementalSyncResult()
-    parsed, skipped, deleted, failed = 0, 0, pre_deleted, 0
+    added, updated, skipped, deleted, failed = 0, 0, 0, pre_deleted, 0
     diagnostics: list[str] = []
     pending_embed: list[SymbolChunk] = []
     for rel_path in filtered:
         outcome, note, sym_batch = _sync_one_path(ctx, rel_path, embed_changes=embed_changes)
-        if outcome == "parsed":
-            parsed += 1
+        if outcome == "added":
+            added += 1
+            pending_embed.extend(sym_batch)
+        elif outcome == "updated":
+            updated += 1
             pending_embed.extend(sym_batch)
         elif outcome == "skipped":
             skipped += 1
@@ -118,7 +121,9 @@ def sync_changed_workspace_paths(
             diagnostics.append(embed_err)
     return IncrementalSyncResult(
         processed_paths=len(filtered),
-        parsed_files=parsed,
+        added_files=added,
+        updated_files=updated,
+        parsed_files=added + updated,
         skipped_unchanged_files=skipped,
         deleted_files=deleted,
         failed_files=failed,
@@ -171,7 +176,7 @@ def _sync_one_path(
         return "failed", f"{rel_path}: {exc}", ()
     queued_set = set(sync_result.embedding_queue_ids) if embed_changes else set()
     to_embed = tuple(sym for sym in parsed_file.symbols if sym.symbol_id in queued_set)
-    return "parsed", "", to_embed
+    return ("added" if existing is None else "updated"), "", to_embed
 
 
 def _embed_changed_symbols(

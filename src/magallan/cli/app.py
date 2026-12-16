@@ -19,6 +19,7 @@ from magallan.adapters.storage import (
 )
 from magallan.cli._index_cmd import handle_index_command
 from magallan.cli._init_cmd import handle_init_command
+from magallan.cli._pause_cmd import handle_pause_command
 from magallan.cli._sync_cmd import handle_sync_command
 from magallan.cli._uninit_cmd import handle_uninit_command
 from magallan.cli._watch_cmd import handle_watch_command
@@ -263,38 +264,19 @@ def _handle_config(args: Sequence[str], io_ctx: _CliIo) -> int:
     return _render_config_snapshot(snap, io_ctx)
 
 
-def _handle_init(args: Sequence[str], io_ctx: _CliIo) -> int:
-    return handle_init_command(args, io_ctx.out, io_ctx.err)
-
-
-def _handle_uninit(args: Sequence[str], io_ctx: _CliIo) -> int:
-    return handle_uninit_command(args, io_ctx.out, io_ctx.err)
-
-
-def _handle_index(args: Sequence[str], io_ctx: _CliIo) -> int:
-    return handle_index_command(args, io_ctx.out, io_ctx.err, io_ctx.inp)
-
-
-def _handle_sync(args: Sequence[str], io_ctx: _CliIo) -> int:
-    return handle_sync_command(args, io_ctx.out, io_ctx.err)
-
-
-def _handle_watch(args: Sequence[str], io_ctx: _CliIo) -> int:
-    return handle_watch_command(args, io_ctx.out, io_ctx.err)
-
-
 _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "version": _handle_version,
     "--version": _handle_version,
     "-v": _handle_version,
-    "init": _handle_init,
-    "uninit": _handle_uninit,
+    "init": lambda args, io_ctx: handle_init_command(args, io_ctx.out, io_ctx.err),
+    "uninit": lambda args, io_ctx: handle_uninit_command(args, io_ctx.out, io_ctx.err),
     "workspaces": _handle_workspaces,
     "prune": _handle_prune,
     "config": _handle_config,
-    "index": _handle_index,
-    "sync": _handle_sync,
-    "watch": _handle_watch,
+    "index": lambda args, io_ctx: handle_index_command(args, io_ctx.out, io_ctx.err, io_ctx.inp),
+    "sync": lambda args, io_ctx: handle_sync_command(args, io_ctx.out, io_ctx.err),
+    "watch": lambda args, io_ctx: handle_watch_command(args, io_ctx.out, io_ctx.err),
+    "pause": lambda args, io_ctx: handle_pause_command(args, io_ctx.out, io_ctx.err),
     "serve": _handle_serve,
 }
 
@@ -319,7 +301,7 @@ def _dispatch_cli(args_list: list[str], io_ctx: _CliIo) -> int:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
             f"Currently available: help, version, init, uninit, workspaces, prune, config, "
-            "index, sync, watch, serve. Run 'magallan help'.",
+            "index, sync, watch, pause, serve. Run 'magallan help'.",
             file=io_ctx.err,
         )
         return 2
