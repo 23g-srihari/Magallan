@@ -5,7 +5,13 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TextIO
 
-from magallan.app._zoom_cli import ZoomCliOptions, ZoomCliOutcome, ZoomCliStatus, run_overview_cli
+from magallan.app._zoom_cli import (
+    ZoomCliOptions,
+    ZoomCliOutcome,
+    ZoomCliStatus,
+    run_overview_cli,
+    run_service_cli,
+)
 from magallan.cli._init_cmd import repo_label
 from magallan.errors import ConfigurationError
 
@@ -69,3 +75,14 @@ def _run_zoom_cli_command(
 def handle_overview_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
     """Execute magallan overview [QUERY] within strict token budget."""
     return _run_zoom_cli_command("magallan overview", args, run_overview_cli, (out, err))
+
+
+def handle_service_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
+    """Execute magallan service <path_or_prompt> within strict token budget."""
+    return _run_zoom_cli_command("magallan service", args, run_service_cli, (out, err))
+
+
+ZOOM_COMMAND_HANDLERS: dict[str, Callable[[Sequence[str], TextIO, TextIO], int]] = {
+    "overview": handle_overview_command,
+    "service": handle_service_command,
+}

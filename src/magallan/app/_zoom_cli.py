@@ -124,22 +124,29 @@ def open_readonly_zoom(
     yield None, ctx_tuple
 
 
-def _pick_matching_folder(query: str, zoom_reader: SqliteZoomReader) -> str | None:
+def _pick_matching_folder(query: str, store: SqliteIndexStore) -> str | None:
     terms = [
         part.lower() for part in query.replace("/", " ").split() if len(part) >= _MIN_QUERY_TERM_LEN
     ]
     if not terms:
         return None
-    overview_data = zoom_reader.fetch_repo_overview_data(max_folders=64)
+    folders = {
+        file_path.rsplit("/", 1)[0] for file_path in store.list_indexed_files() if "/" in file_path
+    }
     best_folder: str | None = None
     best_score = 0
-    for folder_entry in overview_data.folder_stats:
-        folder_lower = folder_entry.folder_path.lower()
+    for folder_path in sorted(folders):
+        folder_lower = folder_path.lower()
         score = sum(1 for term in terms if term in folder_lower)
         if score > best_score:
             best_score = score
-            best_folder = folder_entry.folder_path
-    return best_folder
+            best_folder = folder_path
+    if best_folder is not None:
+        return best_folder
+    hits = store.find_code_locations(query, limit=5)
+    if hits and "/" in hits[0].file_path:
+        return hits[0].file_path.rsplit("/", 1)[0]
+    return None
 
 
 def run_overview_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
@@ -162,7 +169,7 @@ def run_overview_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
             zoom_reader = SqliteZoomReader(resolved, settings=settings_ro)
             svc = ContextZoomService(store, zoom_reader, TiktokenCounter(), settings=settings_ro)
             query_text = options.target_or_query.strip()
-            focus_path = _pick_matching_folder(query_text, zoom_reader) if query_text else None
+            focus_path = _pick_matching_folder(query_text, store) if query_text else None
             rendered = svc.overview(path=focus_path, max_tokens=budget)
         finally:
             store.close()
@@ -180,4 +187,76 @@ def run_overview_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
     )
 
 
-__all__ = ["ZoomCliOptions", "ZoomCliOutcome", "ZoomCliStatus", "run_overview_cli"]
+def _resolve_service_folder(raw_target: str, store: SqliteIndexStore) -> str | None:
+    cleaned = raw_target.strip().replace("\\", "/").lstrip("./").strip("/")
+    if not cleaned or ".." in Path(cleaned).parts:
+        return None
+    indexed_files = store.list_indexed_files()
+    if any(path.startswith(f"{cleaned}/") for path in indexed_files):
+        return cleaned
+    if "/" in cleaned and cleaned in indexed_files:
+        return cleaned.rsplit("/", 1)[0]
+    return _pick_matching_folder(raw_target, store)
+
+
+def run_service_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
+    """Execute Zoom 2 (single folder/service overview) from a path or plain-English prompt."""
+    query_text = options.target_or_query.strip()
+    if not query_text:
+        return ZoomCliOutcome(
+            status=ZoomCliStatus.NOT_FOUND,
+            command="service",
+            workspace_root=str(options.workspace_root),
+            storage_mode="local" if options.use_local else "global",
+            message='Pass a folder path or prompt, e.g. magallan service "auth".',
+        )
+    budget = clamp_mcp_max_tokens(options.max_tokens)
+    with open_readonly_zoom("service", options) as (guard_outcome, ctx):
+        if guard_outcome is not None:
+            return guard_outcome
+        resolved, settings_ro, health, meta = ctx
+        if health.total_files == 0:
+            return _stub_zoom(
+                ZoomCliStatus.EMPTY,
+                "service",
+                meta,
+                "No indexed files found in this workspace.",
+                query=query_text,
+            )
+        store = SqliteIndexStore(resolved, settings=settings_ro)
+        try:
+            zoom_reader = SqliteZoomReader(resolved, settings=settings_ro)
+            svc = ContextZoomService(store, zoom_reader, TiktokenCounter(), settings=settings_ro)
+            folder = _resolve_service_folder(query_text, store)
+            if folder is None:
+                return _stub_zoom(
+                    ZoomCliStatus.NOT_FOUND,
+                    "service",
+                    meta,
+                    f"No matching indexed folder found for '{query_text}'.",
+                    query=query_text,
+                )
+            rendered = svc.overview(path=folder, max_tokens=budget)
+        finally:
+            store.close()
+    return ZoomCliOutcome(
+        status=ZoomCliStatus.OK,
+        command="service",
+        workspace_root=meta[0],
+        storage_mode=meta[1],
+        query=query_text,
+        rendered_text=rendered.rendered_text,
+        token_count=rendered.total_tokens,
+        item_count=health.total_files,
+        truncated=rendered.omitted_count > 0,
+        message=f"Service overview generated for '{folder}'.",
+    )
+
+
+__all__ = [
+    "ZoomCliOptions",
+    "ZoomCliOutcome",
+    "ZoomCliStatus",
+    "run_overview_cli",
+    "run_service_cli",
+]

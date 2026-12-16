@@ -26,7 +26,7 @@ ZOOM_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "magallan service <path_or_prompt> [--max-tokens N]",
         'magallan service "auth issues"',
         options=COMMON_ZOOM_OPTS,
-        status="step-8.3",
+        status="ready",
     ),
     CliCommandSpec(
         "outline",
