@@ -17,6 +17,7 @@ from magallan.adapters.storage import (
     read_workspace_config_snapshot,
     resolve_global_indexes_root,
 )
+from magallan.cli._compact_cmd import handle_compact_command
 from magallan.cli._index_cmd import handle_index_command
 from magallan.cli._init_cmd import handle_init_command
 from magallan.cli._pause_cmd import handle_pause_command
@@ -283,6 +284,7 @@ _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "rebuild": lambda args, io_ctx: handle_rebuild_command(
         args, io_ctx.out, io_ctx.err, io_ctx.inp
     ),
+    "compact": lambda args, io_ctx: handle_compact_command(args, io_ctx.out, io_ctx.err),
     "serve": _handle_serve,
 }
 
@@ -307,7 +309,7 @@ def _dispatch_cli(args_list: list[str], io_ctx: _CliIo) -> int:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
             f"Currently available: help, version, init, uninit, workspaces, prune, config, "
-            "index, sync, watch, pause, resume, rebuild, serve. Run 'magallan help'.",
+            "index, sync, watch, pause, resume, rebuild, compact, serve. Run 'magallan help'.",
             file=io_ctx.err,
         )
         return 2

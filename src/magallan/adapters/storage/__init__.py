@@ -12,6 +12,7 @@ from magallan.adapters.storage.app_data import (
 from magallan.adapters.storage.job_lock import WorkspaceJobLock, is_workspace_job_active
 from magallan.adapters.storage.schema import SCHEMA_VERSION
 from magallan.adapters.storage.sqlite_checkpoint import SqliteCheckpointStore
+from magallan.adapters.storage.sqlite_compact import compact_sqlite_db, should_auto_compact_db
 from magallan.adapters.storage.sqlite_embedding_queue import SqliteEmbeddingQueue
 from magallan.adapters.storage.sqlite_recovery import (
     create_db_backup,
@@ -31,6 +32,7 @@ __all__ = [
     "SqliteVectorIndex",
     "SqliteZoomReader",
     "WorkspaceJobLock",
+    "compact_sqlite_db",
     "create_db_backup",
     "find_prunable_workspaces",
     "is_workspace_job_active",
@@ -43,4 +45,5 @@ __all__ = [
     "resolve_global_indexes_root",
     "resolve_workspace_storage_settings",
     "restore_db_from_backup",
+    "should_auto_compact_db",
 ]

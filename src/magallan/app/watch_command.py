@@ -10,6 +10,7 @@ from magallan.adapters.storage import resolve_workspace_storage_settings
 from magallan.adapters.storage.sqlite_health import inspect_db_readonly
 from magallan.app._sync_helpers import check_sync_preconditions, record_stopped_checkpoint
 from magallan.app._watch_helpers import WatchLoopState, sync_watch_batch
+from magallan.app.compact_command import maybe_auto_compact_workspace
 from magallan.app.index_command import (
     format_cli_mode_name,
     load_safe_checkpoint,
@@ -230,6 +231,8 @@ def watch_workspace(options: WatchCommandOptions) -> WatchCommandOutcome:
         write_meta=True,
     )
     state = _run_watch_loop(resolved, options, cfg, target_mode, meta)
+    if state.halt_status is None and state.batches_synced > 0:
+        maybe_auto_compact_workspace(resolved, cfg)
     after = inspect_db_readonly(live_db, cfg)
     db_bytes = measure_db_files_bytes(live_db)
     if state.halt_status is not None:

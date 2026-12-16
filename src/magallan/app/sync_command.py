@@ -16,6 +16,7 @@ from magallan.app._sync_helpers import (
     measure_sync_inputs,
     record_stopped_checkpoint,
 )
+from magallan.app.compact_command import maybe_auto_compact_workspace
 from magallan.app.index_command import (
     format_cli_mode_name,
     load_safe_checkpoint,
@@ -192,25 +193,10 @@ def _execute_sync(
                         pause_requested=options.pause_requested,
                         on_progress=options.on_progress,
                     )
-                    elapsed = round(max(0.0, time.monotonic() - started), 2)
-                    after = inspect_db_readonly(db_path, cfg)
-                    return _format_run_outcome(
-                        run_summary,
-                        after,
-                        meta,
-                        mode_label,
-                        (elapsed, measure_db_files_bytes(db_path)),
-                    )
-                inc_summary = svc.sync_paths(rel_paths, mode=target_mode)
-                elapsed = round(max(0.0, time.monotonic() - started), 2)
-                after = inspect_db_readonly(db_path, cfg)
-                return _format_paths_outcome(
-                    inc_summary,
-                    after,
-                    meta,
-                    mode_label,
-                    (elapsed, measure_db_files_bytes(db_path)),
-                )
+                    inc_summary = None
+                else:
+                    run_summary = None
+                    inc_summary = svc.sync_paths(rel_paths, mode=target_mode)
         except ModelUnavailableError as exc:
             after = inspect_db_readonly(db_path, cfg)
             return SyncCommandOutcome(
@@ -230,6 +216,22 @@ def _execute_sync(
                 db_size_bytes=measure_db_files_bytes(db_path),
                 diagnostics=(str(exc),),
             )
+    elapsed = round(max(0.0, time.monotonic() - started), 2)
+    after = inspect_db_readonly(db_path, cfg)
+    if run_summary is not None:
+        if not run_summary.paused and run_summary.checkpoint.status != CheckpointStatus.FAILED:
+            maybe_auto_compact_workspace(resolved, cfg, free_bytes_fn=deps.free_bytes_fn)
+            after = inspect_db_readonly(db_path, cfg)
+        return _format_run_outcome(
+            run_summary, after, meta, mode_label, (elapsed, measure_db_files_bytes(db_path))
+        )
+    assert inc_summary is not None
+    if inc_summary.failed_files == 0:
+        maybe_auto_compact_workspace(resolved, cfg, free_bytes_fn=deps.free_bytes_fn)
+        after = inspect_db_readonly(db_path, cfg)
+    return _format_paths_outcome(
+        inc_summary, after, meta, mode_label, (elapsed, measure_db_files_bytes(db_path))
+    )
 
 
 def sync_workspace(options: SyncCommandOptions) -> SyncCommandOutcome:

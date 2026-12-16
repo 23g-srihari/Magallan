@@ -254,3 +254,28 @@ class RebuildCommandOutcome(MagallanContract):
     db_size_bytes: int = Field(default=0, strict=True, ge=0)
     message: str = ""
     diagnostics: tuple[str, ...] = ()
+
+
+class CompactCliStatus(StrEnum):
+    """Structured outcome state returned by magallan compact."""
+
+    COMPACTED = "compacted"
+    ALREADY_COMPACT = "already-compact"
+    NOT_INDEXED = "not-indexed"
+    ALREADY_RUNNING = "already-running"
+    CORRUPT_DB = "corrupt-db"
+    FAILED = "failed"
+
+
+class CompactCommandOutcome(MagallanContract):
+    """Before/after disk compaction summary returned by magallan compact."""
+
+    status: CompactCliStatus
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    before_bytes: int = Field(default=0, strict=True, ge=0)
+    after_bytes: int = Field(default=0, strict=True, ge=0)
+    reclaimed_bytes: int = Field(default=0, strict=True, ge=0)
+    elapsed_seconds: float = Field(default=0.0, strict=True, ge=0.0)
+    message: str = ""

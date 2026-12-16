@@ -2,6 +2,8 @@
 
 from magallan.domain.indexing.checkpoint import (
     CheckpointStatus,
+    CompactCliStatus,
+    CompactCommandOutcome,
     IndexingCheckpoint,
     PauseCliStatus,
     PauseCommandOutcome,
@@ -149,6 +151,8 @@ __all__ = [
     "TARGET_PEAK_RSS_MB",
     "WORKSPACE_META_FILENAME",
     "CheckpointStatus",
+    "CompactCliStatus",
+    "CompactCommandOutcome",
     "ConnectedWorkspacesRegistry",
     "EcosystemIgnoreProfile",
     "FileChangeKind",
