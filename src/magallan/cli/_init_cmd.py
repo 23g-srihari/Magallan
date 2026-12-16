@@ -10,11 +10,13 @@ from magallan.domain.indexing import InitActionOutcome, InitPlanResult
 from magallan.errors import ConfigurationError
 
 
-def _repo_label(workspace_root: str) -> str:
+def repo_label(workspace_root: str) -> str:
+    """Return short display folder name for a workspace root path."""
     return Path(workspace_root).name or workspace_root
 
 
-def _print_failed_actions(actions: Sequence[InitActionOutcome], err: TextIO) -> bool:
+def print_failed_actions(actions: Sequence[InitActionOutcome], err: TextIO) -> bool:
+    """Print failed action entries to stderr and return True if any occurred."""
     has_failure = False
     for action in actions:
         if action.status == "failed":
@@ -47,7 +49,7 @@ def _print_footer_tip(
 
 
 def _render_verbose_init(result: InitPlanResult, out: TextIO, err: TextIO) -> int:
-    repo_name = _repo_label(result.workspace_root)
+    repo_name = repo_label(result.workspace_root)
     heading = (
         f"Magallan Init Preview (--dry-run) — {repo_name}"
         if result.dry_run
@@ -62,7 +64,7 @@ def _render_verbose_init(result: InitPlanResult, out: TextIO, err: TextIO) -> in
     print(f"  Workspace : {result.workspace_root}", file=out)
     print(f"  Command   : {result.command} {' '.join(result.args)}", file=out)
     print(f"  Index     : {index_line}", file=out)
-    has_failure = _print_failed_actions(result.actions, err)
+    has_failure = print_failed_actions(result.actions, err)
     connected = [
         act.editor_name
         for act in result.actions
@@ -76,7 +78,7 @@ def _render_verbose_init(result: InitPlanResult, out: TextIO, err: TextIO) -> in
 
 
 def _render_summary_init(result: InitPlanResult, out: TextIO, err: TextIO) -> int:
-    repo_name = _repo_label(result.workspace_root)
+    repo_name = repo_label(result.workspace_root)
     index_line = (
         f"Ready ({result.indexed_files} files indexed)"
         if result.index_ready
@@ -84,7 +86,7 @@ def _render_summary_init(result: InitPlanResult, out: TextIO, err: TextIO) -> in
     )
     print(f"Magallan Init Complete — {repo_name}", file=out)
     print(f"  Index     : {index_line}", file=out)
-    has_failure = _print_failed_actions(result.actions, err)
+    has_failure = print_failed_actions(result.actions, err)
     connected = list(
         dict.fromkeys(
             act.editor_name

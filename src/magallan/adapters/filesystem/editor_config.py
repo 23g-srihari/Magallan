@@ -1,11 +1,12 @@
 """Atomic editor MCP config, readiness check, and AI instruction writer for magallan init."""
 
-import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from magallan.adapters.filesystem._connected_store import register_connected_workspace
 from magallan.adapters.filesystem._editor_targets import (
+    atomic_write_text,
     discover_installed_global_targets,
     discover_project_mcp_targets,
     discover_project_rule_targets,
@@ -55,13 +56,6 @@ def _check_index_readiness(options: InitRunOptions, verified_root: Path) -> tupl
     return ready, health.total_files if ready else 0
 
 
-def _atomic_write_text(target_path: Path, rendered_text: str) -> None:
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target_path.with_name(f".{target_path.name}.magallan.tmp")
-    tmp_path.write_text(rendered_text, encoding="utf-8")
-    os.replace(tmp_path, target_path)
-
-
 def _apply_mcp_target(
     spec: McpTargetSpec,
     command: str,
@@ -89,7 +83,7 @@ def _apply_mcp_target(
             config_label=spec.config_path,
         )
         if not dry_run and status in {"created", "updated"}:
-            _atomic_write_text(target_path, updated_text)
+            atomic_write_text(target_path, updated_text)
         return InitActionOutcome(
             label=spec.label,
             path=spec.config_path,
@@ -122,7 +116,7 @@ def _apply_rule_target(label: str, rule_path: Path, *, dry_run: bool) -> InitAct
         raw_text = rule_path.read_text(encoding="utf-8") if rule_path.is_file() else None
         updated_text, status = upsert_magallan_rule_block(raw_text)
         if not dry_run and status in {"created", "updated"}:
-            _atomic_write_text(rule_path, updated_text)
+            atomic_write_text(rule_path, updated_text)
         return InitActionOutcome(label=label, path=posix_path, kind="rules", status=status)
     except OSError as exc:
         return InitActionOutcome(
@@ -198,6 +192,13 @@ def apply_magallan_init(options: InitRunOptions) -> InitPlanResult:
         )
         for label, rule_path in rule_targets:
             outcomes.append(_apply_rule_target(label, rule_path, dry_run=options.dry_run))
+    if not options.dry_run and options.custom_config_path is None:
+        register_connected_workspace(
+            verified_root,
+            data_dir_override=options.data_dir_override,
+            home_dir=options.home_dir,
+            env=options.env_override,
+        )
     return InitPlanResult(
         workspace_root=verified_root.as_posix(),
         command=command,

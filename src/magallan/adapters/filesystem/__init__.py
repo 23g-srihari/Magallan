@@ -9,6 +9,10 @@ from magallan.adapters.filesystem.editor_config import (
     resolve_magallan_command,
     validate_init_workspace,
 )
+from magallan.adapters.filesystem.editor_uninit import (
+    UninitRunOptions,
+    apply_magallan_uninit,
+)
 from magallan.adapters.filesystem.workspace_scanner import SafeWorkspaceScanner
 from magallan.adapters.filesystem.workspace_watcher import (
     DebouncedWorkspaceWatcher,
@@ -19,7 +23,9 @@ __all__ = [
     "DebouncedWorkspaceWatcher",
     "InitRunOptions",
     "SafeWorkspaceScanner",
+    "UninitRunOptions",
     "apply_magallan_init",
+    "apply_magallan_uninit",
     "discover_installed_global_targets",
     "discover_project_mcp_targets",
     "discover_project_rule_targets",

@@ -13,6 +13,7 @@ from magallan.errors import ConfigurationError
 
 MAGALLAN_RULE_START = "<!-- magallan:start -->"
 MAGALLAN_RULE_END = "<!-- magallan:end -->"
+CONNECTED_WORKSPACES_FILENAME = "connected.json"
 MAGALLAN_RULE_BLOCK_PATTERN = re.compile(
     rf"{re.escape(MAGALLAN_RULE_START)}.*?{re.escape(MAGALLAN_RULE_END)}",
     re.DOTALL,
@@ -79,6 +80,23 @@ class InitPlanResult(MagallanContract):
     mcp_snippet: str = ""
 
 
+class UninitPlanResult(MagallanContract):
+    """Complete summary returned after previewing or applying magallan uninit."""
+
+    workspace_root: str
+    include_all: bool = False
+    dry_run: bool = False
+    disconnected_workspaces: tuple[str, ...] = ()
+    remaining_workspaces: tuple[str, ...] = ()
+    actions: tuple[InitActionOutcome, ...] = ()
+
+
+class ConnectedWorkspacesRegistry(MagallanContract):
+    """AppData registry tracking codebases connected via magallan init."""
+
+    workspaces: tuple[str, ...] = ()
+
+
 def render_magallan_rule_section() -> str:
     """Return the non-destructive HTML-comment-wrapped Magallan AI instruction block."""
     return f"{MAGALLAN_RULE_START}\n{MAGALLAN_RULE_BODY}\n{MAGALLAN_RULE_END}"
@@ -95,7 +113,7 @@ def infer_mcp_root_key(
                 return fmt
     lowered_parts = {part.lower() for part in config_path.parts}
     name_lower = config_path.name.lower()
-    if name_lower == "opencode.json":
+    if name_lower in {"opencode.json", "opencode.jsonc"}:
         return McpTargetFormat.OPENCODE_MCP
     if name_lower == "settings.json" and ("zed" in lowered_parts or ".zed" in lowered_parts):
         return McpTargetFormat.ZED_CONTEXT_SERVERS
@@ -111,8 +129,6 @@ def build_magallan_server_entry(
 ) -> dict[str, object]:
     """Build the Magallan server JSON entry matching the target editor schema."""
     arg_list = list(args)
-    if root_key == McpTargetFormat.ZED_CONTEXT_SERVERS:
-        return {"command": {"path": command, "args": arg_list}, "settings": {}}
     if root_key == McpTargetFormat.OPENCODE_MCP:
         return {"type": "local", "command": [command, *arg_list], "enabled": True}
     if root_key == McpTargetFormat.VSCODE_SERVERS:
@@ -250,17 +266,63 @@ def upsert_magallan_rule_block(raw_text: str | None) -> tuple[str, str]:
     return f"{trimmed}\n\n{section_text}\n", "updated"
 
 
+def remove_magallan_mcp_json(
+    raw_text: str,
+    *,
+    root_key: McpTargetFormat | None = None,
+    config_label: str = "MCP config",
+    delete_if_empty: bool = False,
+) -> tuple[str, str]:
+    """Remove only the magallan MCP entry while keeping sibling servers and settings intact."""
+    root_doc, _ = _parse_json_object(raw_text, config_label)
+    keys_to_check = (root_key,) if root_key is not None else tuple(McpTargetFormat)
+    changed = False
+    for fmt in keys_to_check:
+        section_raw = root_doc.get(fmt.value)
+        if not isinstance(section_raw, dict) or "magallan" not in section_raw:
+            continue
+        section_map = dict(section_raw)
+        del section_map["magallan"]
+        if section_map:
+            root_doc[fmt.value] = section_map
+        else:
+            del root_doc[fmt.value]
+        changed = True
+    if not changed:
+        return raw_text, "unchanged"
+    if delete_if_empty and not root_doc:
+        return "", "removed"
+    return json.dumps(root_doc, indent=2) + "\n", "updated"
+
+
+def remove_magallan_rule_block(raw_text: str) -> tuple[str, str]:
+    """Remove only the wrapped Magallan block while preserving any other user instructions."""
+    normalized = raw_text.replace("\r\n", "\n")
+    if not MAGALLAN_RULE_BLOCK_PATTERN.search(normalized):
+        return raw_text, "unchanged"
+    stripped = MAGALLAN_RULE_BLOCK_PATTERN.sub("", normalized).strip()
+    if not stripped:
+        return "", "removed"
+    cleaned = re.sub(r"\n{3,}", "\n\n", stripped)
+    return cleaned + "\n", "updated"
+
+
 __all__ = [
+    "CONNECTED_WORKSPACES_FILENAME",
     "MAGALLAN_RULE_BODY",
     "MAGALLAN_RULE_END",
     "MAGALLAN_RULE_START",
+    "ConnectedWorkspacesRegistry",
     "InitActionOutcome",
     "InitPlanResult",
     "McpTargetFormat",
     "McpTargetSpec",
+    "UninitPlanResult",
     "build_magallan_server_entry",
     "infer_mcp_root_key",
     "merge_magallan_mcp_json",
+    "remove_magallan_mcp_json",
+    "remove_magallan_rule_block",
     "render_magallan_rule_section",
     "render_universal_mcp_snippet",
     "upsert_magallan_rule_block",

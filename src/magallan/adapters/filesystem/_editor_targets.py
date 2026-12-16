@@ -74,6 +74,31 @@ def validate_init_workspace(raw_root: Path, *, home_dir: Path | None = None) -> 
     return resolved
 
 
+def validate_uninit_workspace(raw_root: Path, *, home_dir: Path | None = None) -> Path:
+    """Validate an existing non-broad directory for scoped magallan uninit."""
+    resolved = raw_root.expanduser().resolve(strict=False)
+    if not resolved.exists() or not resolved.is_dir():
+        raise ConfigurationError(
+            f"Workspace directory does not exist: {resolved}",
+            code="missing_workspace_root",
+        )
+    blocked, reason = is_dangerous_broad_root(resolved, home_dir=home_dir)
+    if blocked:
+        raise ConfigurationError(
+            f"{reason}. Pass --workspace PATH for a specific project folder.",
+            code="blocked_broad_root",
+        )
+    return resolved
+
+
+def atomic_write_text(target_path: Path, rendered_text: str) -> None:
+    """Write text atomically using a sibling temporary file and os.replace."""
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target_path.with_name(f".{target_path.name}.magallan.tmp")
+    tmp_path.write_text(rendered_text, encoding="utf-8")
+    os.replace(tmp_path, target_path)
+
+
 def resolve_magallan_command(
     workspace_root: Path,
     *,

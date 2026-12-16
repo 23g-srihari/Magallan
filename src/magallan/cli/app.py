@@ -18,6 +18,7 @@ from magallan.adapters.storage import (
     resolve_global_indexes_root,
 )
 from magallan.cli._init_cmd import handle_init_command
+from magallan.cli._uninit_cmd import handle_uninit_command
 from magallan.cli.help_catalog import (
     COMMANDS_BY_NAME,
     render_cli_help,
@@ -252,11 +253,16 @@ def _handle_init(args: Sequence[str], io_ctx: _CliIo) -> int:
     return handle_init_command(args, io_ctx.out, io_ctx.err)
 
 
+def _handle_uninit(args: Sequence[str], io_ctx: _CliIo) -> int:
+    return handle_uninit_command(args, io_ctx.out, io_ctx.err)
+
+
 _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "version": _handle_version,
     "--version": _handle_version,
     "-v": _handle_version,
     "init": _handle_init,
+    "uninit": _handle_uninit,
     "workspaces": _handle_workspaces,
     "prune": _handle_prune,
     "config": _handle_config,
@@ -292,7 +298,7 @@ def run_cli(
     if spec is not None:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
-            f"Currently available: help, version, init, workspaces, prune, config, serve. "
+            f"Currently available: help, version, init, uninit, workspaces, prune, config, serve. "
             "Run 'magallan help'.",
             file=io_ctx.err,
         )

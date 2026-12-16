@@ -179,7 +179,8 @@ def test_init_smart_auto_detect_global_and_project_formats_idempotently(
     assert (fake_home / ".config" / "opencode" / "AGENTS.md").is_file()
     if sys.platform.startswith("win"):
         zed_doc = json.loads((fake_roaming / "Zed" / "settings.json").read_text(encoding="utf-8"))
-        assert "--workspace" not in zed_doc["context_servers"]["magallan"]["command"]["args"]
+        assert zed_doc["context_servers"]["magallan"]["command"] == "C:/bin/magallan.exe"
+        assert "--workspace" not in zed_doc["context_servers"]["magallan"]["args"]
 
     cli_out = io.StringIO()
     assert (
@@ -269,7 +270,8 @@ def test_init_reports_index_readiness_and_jsonc_support(
         == 0
     )
     assert "Not indexed yet" in unindexed_out.getvalue()
-    assert not data_home.exists()
+    assert not (data_home / "indexes").exists()
+    assert (data_home / "connected.json").is_file()
 
     cfg, _, _ = resolve_workspace_storage_settings(repo_root, data_dir_override=data_home)
     deps = IndexingDependencies(parser=_FakeCodeParser(), free_bytes_fn=lambda: 50_000_000_000)

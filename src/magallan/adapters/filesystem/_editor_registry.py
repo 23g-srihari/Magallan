@@ -47,6 +47,27 @@ PROJECT_MCP_CANDIDATES: tuple[tuple[str, str, str, McpTargetFormat, str], ...] =
         McpTargetFormat.OPENCODE_MCP,
         "opencode.json",
     ),
+    (
+        "project-opencode-jsonc",
+        "OpenCode Workspace (opencode.jsonc)",
+        "OpenCode (workspace)",
+        McpTargetFormat.OPENCODE_MCP,
+        "opencode.jsonc",
+    ),
+    (
+        "project-antigravity",
+        "Antigravity Workspace (.agents/mcp_config.json)",
+        "Antigravity (workspace)",
+        McpTargetFormat.MCP_SERVERS,
+        ".agents/mcp_config.json",
+    ),
+    (
+        "project-gemini",
+        "Gemini CLI Workspace (.gemini/settings.json)",
+        "Gemini CLI (workspace)",
+        McpTargetFormat.MCP_SERVERS,
+        ".gemini/settings.json",
+    ),
 )
 
 GLOBAL_EDITOR_REGISTRY: tuple[GlobalEditorSpec, ...] = (
@@ -57,6 +78,14 @@ GLOBAL_EDITOR_REGISTRY: tuple[GlobalEditorSpec, ...] = (
         ".gemini/antigravity/mcp_config.json",
         McpTargetFormat.MCP_SERVERS,
         ".gemini/antigravity",
+    ),
+    GlobalEditorSpec(
+        "global-antigravity-config",
+        "Antigravity",
+        "home",
+        ".gemini/config/mcp_config.json",
+        McpTargetFormat.MCP_SERVERS,
+        ".gemini/config",
     ),
     GlobalEditorSpec(
         "global-gemini", "Gemini CLI", "home", ".gemini/settings.json", McpTargetFormat.MCP_SERVERS
