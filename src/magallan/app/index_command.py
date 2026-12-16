@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from magallan.adapters.embeddings.gpu_probe import detect_gpu_provider_candidates
-from magallan.adapters.filesystem import SafeWorkspaceScanner
+from magallan.adapters.filesystem import preflight_scan_workspace
 from magallan.adapters.filesystem._editor_targets import validate_uninit_workspace
 from magallan.adapters.storage import SqliteCheckpointStore, resolve_workspace_storage_settings
 from magallan.adapters.storage.sqlite_health import WAL_SUFFIXES, inspect_db_readonly
@@ -73,30 +73,37 @@ def format_cli_mode_name(mode: IndexingMode) -> str:
     return mode.value
 
 
-def _measure_db_files_bytes(db_path: Path) -> int:
-    total = 0
-    for suffix in ("", *WAL_SUFFIXES):
-        candidate = Path(f"{db_path}{suffix}")
-        if candidate.is_file():
-            total += candidate.stat().st_size
-    return total
+def measure_db_files_bytes(db_path: Path) -> int:
+    """Measure SQLite database plus companion WAL/SHM file bytes."""
+    return sum(
+        p.stat().st_size for s in ("", *WAL_SUFFIXES) if (p := Path(f"{db_path}{s}")).is_file()
+    )
 
 
-def _resolve_existing_mode(health: IndexHealth) -> str:
+def resolve_existing_index_mode(
+    health: IndexHealth,
+    checkpoint: IndexingCheckpoint | None = None,
+) -> str:
+    """Resolve persisted workspace mode ('fast', 'smart', 'corrupt', or 'none')."""
     if health.db_exists and not health.is_healthy:
         return "corrupt"
-    if health.embedded_symbols > 0:
+    if health.embedded_symbols > 0 or (
+        checkpoint is not None and checkpoint.mode == IndexingMode.SHORT_CARD_AI
+    ):
         return "smart"
-    if health.total_files > 0:
+    if health.total_files > 0 or (
+        checkpoint is not None and checkpoint.mode == IndexingMode.INSTANT
+    ):
         return "fast"
     return "none"
 
 
-def _load_safe_checkpoint(
+def load_safe_checkpoint(
     workspace_root: Path,
     settings_ro: MagallanSettings,
     health: IndexHealth,
 ) -> IndexingCheckpoint | None:
+    """Load the latest checkpoint read-only when the database is healthy."""
     if not health.db_exists or not health.is_healthy:
         return None
     try:
@@ -115,29 +122,34 @@ def plan_workspace_index(options: IndexCommandOptions) -> IndexCommandPlan:
         write_meta=False,
     )
     health = inspect_db_readonly(db_path, settings_ro)
-    checkpoint = _load_safe_checkpoint(resolved, settings_ro, health)
+    checkpoint = load_safe_checkpoint(resolved, settings_ro, health)
     has_paused = checkpoint is not None and checkpoint.status in {
         CheckpointStatus.PAUSED,
         CheckpointStatus.RUNNING,
     }
     custom_deps = options.deps_factory(resolved) if options.deps_factory is not None else None
-    scanner = (
-        custom_deps.scanner
-        if custom_deps is not None and custom_deps.scanner is not None
-        else SafeWorkspaceScanner(resolved, settings=settings_ro)
-    )
-    scan_result = scanner.scan()
+    if custom_deps is not None and custom_deps.scanner is not None:
+        scan_result = custom_deps.scanner.scan()
+        scanned_files = len(scan_result.candidates)
+        total_source_bytes = sum(cand.size_bytes for cand in scan_result.candidates)
+        is_sampled = False
+    else:
+        preflight = preflight_scan_workspace(resolved, settings=settings_ro)
+        scanned_files = preflight.total_files
+        total_source_bytes = preflight.total_source_bytes
+        is_sampled = preflight.is_sampled
     gpu_list = detect_gpu_provider_candidates()
     estimate = estimate_indexing_plan(
-        len(scan_result.candidates),
+        scanned_files,
+        total_source_bytes=total_source_bytes,
         cpu_cores=os.cpu_count(),
         has_gpu=bool(gpu_list),
-    )
+    ).model_copy(update={"is_sampled": is_sampled})
     return IndexCommandPlan(
         workspace_root=record.workspace_root,
         storage_mode=record.storage_mode,
         db_path=db_path.as_posix(),
-        existing_mode=_resolve_existing_mode(health),
+        existing_mode=resolve_existing_index_mode(health, checkpoint),
         existing_files=health.total_files,
         existing_symbols=health.total_symbols,
         embedded_symbols=health.embedded_symbols,
@@ -262,62 +274,35 @@ def execute_workspace_index(
             total_symbols=health.total_symbols,
             embedded_symbols=health.embedded_symbols,
             elapsed_seconds=round(max(0.0, time.monotonic() - started), 2),
-            db_size_bytes=_measure_db_files_bytes(db_path),
+            db_size_bytes=measure_db_files_bytes(db_path),
             diagnostics=(str(exc),),
         )
 
     elapsed = round(max(0.0, time.monotonic() - started), 2)
     health = inspect_db_readonly(db_path, cfg)
-    db_bytes = _measure_db_files_bytes(db_path)
+    db_bytes = measure_db_files_bytes(db_path)
     if result.paused:
-        return IndexCommandOutcome(
-            status=IndexCliStatus.PAUSED,
-            mode=mode_label,
-            workspace_root=plan.workspace_root,
-            storage_mode=plan.storage_mode,
-            db_path=plan.db_path,
-            message="Indexing paused safely. Run 'magallan resume' later to continue.",
-            total_files=health.total_files,
-            parsed_files=result.parsed_files,
-            skipped_unchanged_files=result.skipped_unchanged_files,
-            total_symbols=health.total_symbols,
-            embedded_symbols=health.embedded_symbols,
-            provider_used=result.provider_used,
-            elapsed_seconds=elapsed,
-            db_size_bytes=db_bytes,
-            diagnostics=result.diagnostics,
+        outcome_status = IndexCliStatus.PAUSED
+        msg = "Indexing paused safely. Run 'magallan resume' later to continue."
+    elif result.checkpoint.status == CheckpointStatus.FAILED:
+        outcome_status = IndexCliStatus.FAILED
+        msg = result.diagnostics[0] if result.diagnostics else "Indexing failed."
+    elif plan.existing_mode == "fast" and target_mode == IndexingMode.SHORT_CARD_AI:
+        outcome_status = IndexCliStatus.UPGRADED
+        msg = (
+            f"Upgraded to Smart mode ({health.total_files} files, "
+            f"{health.embedded_symbols} AI vectors)."
         )
-    if result.checkpoint.status == CheckpointStatus.FAILED:
-        return IndexCommandOutcome(
-            status=IndexCliStatus.FAILED,
-            mode=mode_label,
-            workspace_root=plan.workspace_root,
-            storage_mode=plan.storage_mode,
-            db_path=plan.db_path,
-            message=result.diagnostics[0] if result.diagnostics else "Indexing failed.",
-            total_files=health.total_files,
-            parsed_files=result.parsed_files,
-            skipped_unchanged_files=result.skipped_unchanged_files,
-            total_symbols=health.total_symbols,
-            embedded_symbols=health.embedded_symbols,
-            provider_used=result.provider_used,
-            elapsed_seconds=elapsed,
-            db_size_bytes=db_bytes,
-            diagnostics=result.diagnostics,
-        )
-    was_upgrade = plan.existing_mode == "fast" and target_mode == IndexingMode.SHORT_CARD_AI
+    else:
+        outcome_status = IndexCliStatus.INDEXED
+        msg = f"Indexed {health.total_files} files in {mode_label.title()} mode."
     return IndexCommandOutcome(
-        status=IndexCliStatus.UPGRADED if was_upgrade else IndexCliStatus.INDEXED,
+        status=outcome_status,
         mode=mode_label,
         workspace_root=plan.workspace_root,
         storage_mode=plan.storage_mode,
         db_path=plan.db_path,
-        message=(
-            f"Upgraded to Smart mode ({health.total_files} files, "
-            f"{health.embedded_symbols} AI vectors)."
-            if was_upgrade
-            else f"Indexed {health.total_files} files in {mode_label.title()} mode."
-        ),
+        message=msg,
         total_files=health.total_files,
         parsed_files=result.parsed_files,
         skipped_unchanged_files=result.skipped_unchanged_files,

@@ -13,6 +13,8 @@ INSTANT_FILES_PER_SECOND = 28.0
 SHORT_CARD_CPU_SYMBOLS_PER_SECOND = 6.0
 SHORT_CARD_GPU_SYMBOLS_PER_SECOND = 200.0
 EST_BASE_BYTES_PER_FILE = 4096
+EST_DEFAULT_SOURCE_BYTES_PER_FILE = 4096
+EST_SOURCE_DB_MULTIPLIER = 6.5
 EST_VECTOR_BYTES_PER_SYMBOL = 640
 SECONDS_PER_MINUTE = 60
 
@@ -29,6 +31,8 @@ class IndexingEstimate(MagallanContract):
     """Transparent pre-run time, hardware, and storage estimate across Phase 1 and Phase 2."""
 
     total_files: int = Field(strict=True, ge=0)
+    total_source_bytes: int = Field(default=0, strict=True, ge=0)
+    is_sampled: bool = False
     estimated_symbols: int = Field(strict=True, ge=0)
     cpu_cores: int = Field(default=BASE_CORES_BASELINE, strict=True, ge=1)
     has_gpu: bool = False
@@ -42,11 +46,12 @@ class IndexingEstimate(MagallanContract):
 def estimate_indexing_plan(
     total_files: int,
     *,
+    total_source_bytes: int | None = None,
     estimated_symbols: int | None = None,
     cpu_cores: int | None = None,
     has_gpu: bool = False,
 ) -> IndexingEstimate:
-    """Compute hardware-aware time and DB size estimates from file and symbol counts."""
+    """Compute hardware-aware time and size-weighted DB estimates from repo scan data."""
     checked_files = require_strict_int(total_files, "total_files", minimum=0)
     cores = (
         BASE_CORES_BASELINE
@@ -58,9 +63,15 @@ def estimate_indexing_plan(
         if estimated_symbols is None
         else require_strict_int(estimated_symbols, "estimated_symbols", minimum=0)
     )
-    if checked_files == 0 and symbol_total == 0:
+    checked_source = (
+        checked_files * EST_DEFAULT_SOURCE_BYTES_PER_FILE
+        if total_source_bytes is None
+        else require_strict_int(total_source_bytes, "total_source_bytes", minimum=0)
+    )
+    if checked_files == 0 and symbol_total == 0 and checked_source == 0:
         return IndexingEstimate(
             total_files=0,
+            total_source_bytes=0,
             estimated_symbols=0,
             cpu_cores=cores,
             has_gpu=has_gpu,
@@ -74,10 +85,13 @@ def estimate_indexing_plan(
     instant_secs = round(checked_files / (INSTANT_FILES_PER_SECOND * core_scale), 2)
     cpu_secs = round(symbol_total / (SHORT_CARD_CPU_SYMBOLS_PER_SECOND * core_scale), 2)
     gpu_secs = round(symbol_total / SHORT_CARD_GPU_SYMBOLS_PER_SECOND, 2)
-    phase1_bytes = checked_files * EST_BASE_BYTES_PER_FILE
+    phase1_bytes = (checked_files * EST_BASE_BYTES_PER_FILE) + int(
+        checked_source * EST_SOURCE_DB_MULTIPLIER
+    )
     db_bytes = phase1_bytes + (symbol_total * EST_VECTOR_BYTES_PER_SYMBOL)
     return IndexingEstimate(
         total_files=checked_files,
+        total_source_bytes=checked_source,
         estimated_symbols=symbol_total,
         cpu_cores=cores,
         has_gpu=has_gpu,
@@ -117,9 +131,14 @@ def format_indexing_choice_prompt(estimate: IndexingEstimate) -> str:
         else f"{format_duration_label(estimate.short_card_cpu_est_seconds)} CPU / "
         f"{format_duration_label(estimate.short_card_gpu_est_seconds)} GPU"
     )
+    file_label = (
+        f"~{estimate.total_files:,} files (est.)"
+        if estimate.is_sampled
+        else f"{estimate.total_files} files"
+    )
     return "\n".join(
         (
-            f"Found {estimate.total_files} files (~{est_mb:.1f} MB index size | {hw_note}):",
+            f"Found {file_label} (~{est_mb:.1f} MB index size | {hw_note}):",
             f"  [1] Instant Mode (default): "
             f"{format_duration_label(estimate.instant_est_seconds)} "
             "— all 8 zoom levels + exact/FTS5 (~75-85% Recall@5), 0 AI wait.",
@@ -182,6 +201,41 @@ class IndexCommandOutcome(MagallanContract):
     diagnostics: tuple[str, ...] = ()
 
 
+class SyncCliStatus(StrEnum):
+    """Structured outcome state returned by magallan sync across terminal and IDEs."""
+
+    SYNCED = "synced"
+    UP_TO_DATE = "up-to-date"
+    NOT_INDEXED = "not-indexed"
+    PAUSED_EXISTS = "paused-checkpoint"
+    PAUSED = "paused"
+    CORRUPT_DB = "corrupt-db"
+    MODE_LOCKED = "mode-locked"
+    FAILED = "failed"
+
+
+class SyncCommandOutcome(MagallanContract):
+    """Final incremental sync summary emitted by magallan sync."""
+
+    status: SyncCliStatus
+    mode: str
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    scope: str = "repo"
+    message: str = ""
+    total_files: int = Field(default=0, strict=True, ge=0)
+    parsed_files: int = Field(default=0, strict=True, ge=0)
+    deleted_files: int = Field(default=0, strict=True, ge=0)
+    skipped_unchanged_files: int = Field(default=0, strict=True, ge=0)
+    failed_files: int = Field(default=0, strict=True, ge=0)
+    embedded_symbols: int = Field(default=0, strict=True, ge=0)
+    provider_used: str = ""
+    elapsed_seconds: float = Field(default=0.0, strict=True, ge=0.0)
+    db_size_bytes: int = Field(default=0, strict=True, ge=0)
+    diagnostics: tuple[str, ...] = ()
+
+
 def format_fast_smart_choice_prompt(estimate: IndexingEstimate) -> str:
     """Render plain-English Fast vs Smart mode menu with hardware times and DB size."""
     est_mb = estimate.estimated_db_bytes / (1024 * 1024)
@@ -195,9 +249,14 @@ def format_fast_smart_choice_prompt(estimate: IndexingEstimate) -> str:
         if estimate.has_gpu
         else f"{format_duration_label(estimate.short_card_cpu_est_seconds)} CPU"
     )
+    file_label = (
+        f"~{estimate.total_files:,} files (est.)"
+        if estimate.is_sampled
+        else f"{estimate.total_files} files"
+    )
     return "\n".join(
         (
-            f"Found {estimate.total_files} files (~{est_mb:.1f} MB index size | {hw_note}):",
+            f"Found {file_label} (~{est_mb:.1f} MB index size | {hw_note}):",
             f"  [1] Fast Mode (default) : "
             f"{format_duration_label(estimate.instant_est_seconds)} "
             "— exact & code structure search, zero AI wait.",

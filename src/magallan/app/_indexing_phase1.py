@@ -8,20 +8,27 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from magallan.adapters.filesystem import preflight_scan_workspace
+from magallan.config import MagallanSettings
 from magallan.domain.contracts import ParsedFile
 from magallan.domain.indexing import (
     DEFAULT_PHASE1_BATCH_SIZE,
     MAX_PHASE1_WORKERS,
+    PHASE1_SSD_BUFFER_BYTES,
     CheckpointStatus,
     IndexingCheckpoint,
     IndexingProgress,
     ScannedFileCandidate,
+    SsdGuardResult,
+    WorkspaceScanResult,
+    check_ssd_free_space,
     compute_phase1_worker_count,
+    estimate_indexing_plan,
     pause_checkpoint,
 )
 from magallan.domain.tokenization import compute_file_hash
 from magallan.errors import MagallanError
-from magallan.ports import CheckpointStore, CodeParser, IndexStore
+from magallan.ports import CheckpointStore, CodeParser, IndexStore, WorkspaceScanner
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +44,37 @@ class Phase1Context:
     on_progress: Callable[[IndexingProgress], None] | None
     workers: int | None = None
     batch_size: int = DEFAULT_PHASE1_BATCH_SIZE
+
+
+def guard_ssd_and_scan(
+    workspace_root: Path,
+    settings: MagallanSettings,
+    scanner: WorkspaceScanner,
+    free_bytes: int,
+    *,
+    has_custom_scanner: bool,
+) -> tuple[WorkspaceScanResult, SsdGuardResult, int]:
+    """Run sub-second preflight SSD guard before executing a full workspace scan."""
+    if has_custom_scanner:
+        scan_result = scanner.scan()
+        est_files = len(scan_result.candidates)
+        source_bytes = sum(cand.size_bytes for cand in scan_result.candidates)
+    else:
+        preflight = preflight_scan_workspace(workspace_root, settings=settings)
+        est_files = preflight.total_files
+        source_bytes = preflight.total_source_bytes
+        scan_result = WorkspaceScanResult()
+    est = estimate_indexing_plan(
+        est_files, total_source_bytes=source_bytes, cpu_cores=os.cpu_count()
+    )
+    ssd = check_ssd_free_space(
+        free_bytes, est.estimated_phase1_bytes, buffer_bytes=PHASE1_SSD_BUFFER_BYTES
+    )
+    if not ssd.allowed:
+        return scan_result, ssd, est_files
+    if not has_custom_scanner:
+        scan_result = scanner.scan()
+    return scan_result, ssd, len(scan_result.candidates)
 
 
 def prune_deleted_files(

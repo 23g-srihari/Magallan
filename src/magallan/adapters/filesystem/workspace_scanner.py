@@ -224,9 +224,6 @@ class SafeWorkspaceScanner:
         if stat_info.st_size > self._settings.max_file_bytes:
             ctx.counters.skipped_too_large += 1
             return
-        if not _is_inside_workspace(entry.path, ctx.resolved_root):
-            ctx.counters.skipped_symlink += 1
-            return
         language = self._detect_file_language(entry.path, rel_path, ctx.counters)
         if language is None:
             return

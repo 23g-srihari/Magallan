@@ -11,6 +11,7 @@ from magallan.app.index_command import (
 )
 from magallan.app.indexing_service import IndexingDependencies, IndexingService
 from magallan.app.mcp_workspace import McpWorkspaceRuntime
+from magallan.app.sync_command import SyncCommandOptions, sync_workspace
 
 __all__ = [
     "ContextPackService",
@@ -20,7 +21,9 @@ __all__ = [
     "IndexingDependencies",
     "IndexingService",
     "McpWorkspaceRuntime",
+    "SyncCommandOptions",
     "execute_workspace_index",
     "plan_workspace_index",
     "resolve_safe_codebase_root",
+    "sync_workspace",
 ]

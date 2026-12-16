@@ -86,6 +86,12 @@ def test_estimate_indexing_plan_zero_small_and_million_file_scales() -> None:
     assert mega_est.estimated_symbols == 10_000_000
     assert mega_est.estimated_db_bytes > 1_000_000_000
 
+    tiny_files = estimate_indexing_plan(10, total_source_bytes=5_000)
+    large_files = estimate_indexing_plan(10, total_source_bytes=1_000_000)
+    assert large_files.total_source_bytes == 1_000_000
+    assert large_files.estimated_phase1_bytes > tiny_files.estimated_phase1_bytes * 50
+    assert large_files.estimated_db_bytes > tiny_files.estimated_db_bytes * 40
+
     with pytest.raises(ValueError, match="total_files"):
         estimate_indexing_plan(-1)
     with pytest.raises(ValueError, match="total_files"):

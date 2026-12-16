@@ -19,6 +19,7 @@ from magallan.adapters.storage import (
 )
 from magallan.cli._index_cmd import handle_index_command
 from magallan.cli._init_cmd import handle_init_command
+from magallan.cli._sync_cmd import handle_sync_command
 from magallan.cli._uninit_cmd import handle_uninit_command
 from magallan.cli.help_catalog import (
     COMMANDS_BY_NAME,
@@ -273,6 +274,10 @@ def _handle_index(args: Sequence[str], io_ctx: _CliIo) -> int:
     return handle_index_command(args, io_ctx.out, io_ctx.err, io_ctx.inp)
 
 
+def _handle_sync(args: Sequence[str], io_ctx: _CliIo) -> int:
+    return handle_sync_command(args, io_ctx.out, io_ctx.err)
+
+
 _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "version": _handle_version,
     "--version": _handle_version,
@@ -283,6 +288,7 @@ _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "prune": _handle_prune,
     "config": _handle_config,
     "index": _handle_index,
+    "sync": _handle_sync,
     "serve": _handle_serve,
 }
 
@@ -307,7 +313,7 @@ def _dispatch_cli(args_list: list[str], io_ctx: _CliIo) -> int:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
             f"Currently available: help, version, init, uninit, workspaces, prune, config, "
-            "index, serve. Run 'magallan help'.",
+            "index, sync, serve. Run 'magallan help'.",
             file=io_ctx.err,
         )
         return 2

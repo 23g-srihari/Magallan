@@ -1,6 +1,5 @@
 """Application service orchestrating progressive Phase 1 Instant and Phase 2 Short-Card AI."""
 
-import os
 import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -19,7 +18,12 @@ from magallan.adapters.storage import (
     create_db_backup,
     repair_sqlite_non_destructive,
 )
-from magallan.app._indexing_phase1 import Phase1Context, prune_deleted_files, run_phase1_sync
+from magallan.app._indexing_phase1 import (
+    Phase1Context,
+    guard_ssd_and_scan,
+    prune_deleted_files,
+    run_phase1_sync,
+)
 from magallan.app._indexing_phase2 import EmbedderFactory, Phase2Context, run_phase2_embeddings
 from magallan.app._indexing_watch import (
     SyncContext,
@@ -30,7 +34,6 @@ from magallan.clock import utc_now
 from magallan.config import MagallanSettings, load_settings
 from magallan.domain.indexing import (
     DEFAULT_PHASE1_BATCH_SIZE,
-    PHASE1_SSD_BUFFER_BYTES,
     CheckpointStatus,
     IncrementalSyncResult,
     IndexingCheckpoint,
@@ -39,9 +42,7 @@ from magallan.domain.indexing import (
     IndexingRunResult,
     RecoveryResult,
     WorkspaceScanResult,
-    check_ssd_free_space,
     complete_checkpoint,
-    estimate_indexing_plan,
     fail_checkpoint,
     start_checkpoint,
 )
@@ -94,6 +95,7 @@ class IndexingService:
         self._settings = settings or load_settings()
         self._clock = clock
         custom = deps or IndexingDependencies()
+        self._has_custom_scanner = custom.scanner is not None
         self._scanner = custom.scanner or SafeWorkspaceScanner(self._root, settings=self._settings)
         self._parser = custom.parser or TreeSitterCodeParser(settings=self._settings)
         self._store = custom.store or SqliteIndexStore(
@@ -194,16 +196,14 @@ class IndexingService:
             )
         health = self._store.bootstrap()
         vectors_reset = health.total_symbols > 0 and health.embedded_symbols == 0
-        scan_result = self._scanner.scan()
-        phase1_est = estimate_indexing_plan(len(scan_result.candidates), cpu_cores=os.cpu_count())
-        ssd = check_ssd_free_space(
+        scan_result, ssd, total_files = guard_ssd_and_scan(
+            self._root,
+            self._settings,
+            self._scanner,
             self._free_bytes_fn(),
-            phase1_est.estimated_phase1_bytes,
-            buffer_bytes=PHASE1_SSD_BUFFER_BYTES,
+            has_custom_scanner=self._has_custom_scanner,
         )
-        checkpoint = start_checkpoint(
-            mode, total_files=len(scan_result.candidates), updated_at=self._clock()
-        )
+        checkpoint = start_checkpoint(mode, total_files=total_files, updated_at=self._clock())
         if not ssd.allowed:
             failed = fail_checkpoint(checkpoint, updated_at=self._clock(), note=ssd.reason)
             self._checkpoints.save_checkpoint(failed)
