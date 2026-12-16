@@ -1,6 +1,8 @@
 """Pure indexing diff, ignore rules, scan contracts, and FTS5 query primitives."""
 
 from magallan.domain.indexing.checkpoint import (
+    BackupCliStatus,
+    BackupCommandOutcome,
     CheckpointStatus,
     CompactCliStatus,
     CompactCommandOutcome,
@@ -150,6 +152,8 @@ __all__ = [
     "PHASE2_SSD_BUFFER_BYTES",
     "TARGET_PEAK_RSS_MB",
     "WORKSPACE_META_FILENAME",
+    "BackupCliStatus",
+    "BackupCommandOutcome",
     "CheckpointStatus",
     "CompactCliStatus",
     "CompactCommandOutcome",

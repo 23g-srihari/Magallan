@@ -79,10 +79,13 @@ def create_db_backup(
     db_path = resolve_settings_db_path(root, effective)
     if not db_path.is_file():
         raise StorageError(f"Cannot back up missing index database: {db_path}")
-    free_bytes = free_bytes_fn() if free_bytes_fn is not None else shutil.disk_usage(root).free
-    ssd = check_ssd_free_space(
-        free_bytes, db_path.stat().st_size, buffer_bytes=BACKUP_SSD_BUFFER_BYTES
+    total_db_bytes = sum(
+        p.stat().st_size for s in ("", "-wal") if (p := Path(f"{db_path}{s}")).is_file()
     )
+    free_bytes = (
+        free_bytes_fn() if free_bytes_fn is not None else shutil.disk_usage(db_path.parent).free
+    )
+    ssd = check_ssd_free_space(free_bytes, total_db_bytes, buffer_bytes=BACKUP_SSD_BUFFER_BYTES)
     if not ssd.allowed:
         raise StorageError(ssd.reason, code="insufficient_disk_space", retryable=True)
     bak_path = resolve_backup_path(root, effective)
@@ -90,9 +93,16 @@ def create_db_backup(
     bak_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         with (
-            closing(sqlite3.connect(str(db_path))) as src_conn,
+            closing(
+                sqlite3.connect(
+                    f"{db_path.as_uri()}?mode=ro",
+                    uri=True,
+                    timeout=effective.busy_timeout_ms / 1000.0,
+                )
+            ) as src_conn,
             closing(sqlite3.connect(str(tmp_bak))) as dst_conn,
         ):
+            apply_connection_pragmas(src_conn, effective, read_only=True)
             src_conn.backup(dst_conn)
         if not _verify_sqlite_file(tmp_bak, effective):
             raise StorageError("Backup verification failed integrity check.")
@@ -102,6 +112,10 @@ def create_db_backup(
         if tmp_bak.exists():
             tmp_bak.unlink()
         raise StorageError(f"Failed to create SQLite backup: {exc}") from exc
+    except StorageError:
+        if tmp_bak.exists():
+            tmp_bak.unlink()
+        raise
 
 
 def restore_db_from_backup(

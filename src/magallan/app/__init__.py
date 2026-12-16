@@ -1,6 +1,11 @@
 """Application orchestration services wiring Magallan ports and domain logic."""
 
 from magallan.app._mcp_root import resolve_safe_codebase_root
+from magallan.app.backup_command import (
+    BackupCommandOptions,
+    backup_workspace,
+    delete_workspace_backup,
+)
 from magallan.app.compact_command import CompactCommandOptions, compact_workspace
 from magallan.app.context_packer import ContextPackService
 from magallan.app.context_zoom import ContextZoomService
@@ -23,6 +28,7 @@ from magallan.app.sync_command import SyncCommandOptions, sync_workspace
 from magallan.app.watch_command import WatchCommandOptions, watch_workspace
 
 __all__ = [
+    "BackupCommandOptions",
     "CompactCommandOptions",
     "ContextPackService",
     "ContextZoomService",
@@ -36,7 +42,9 @@ __all__ = [
     "ResumeCommandOptions",
     "SyncCommandOptions",
     "WatchCommandOptions",
+    "backup_workspace",
     "compact_workspace",
+    "delete_workspace_backup",
     "execute_workspace_index",
     "execute_workspace_rebuild",
     "pause_workspace",

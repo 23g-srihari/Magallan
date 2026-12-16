@@ -279,3 +279,29 @@ class CompactCommandOutcome(MagallanContract):
     reclaimed_bytes: int = Field(default=0, strict=True, ge=0)
     elapsed_seconds: float = Field(default=0.0, strict=True, ge=0.0)
     message: str = ""
+
+
+class BackupCliStatus(StrEnum):
+    """Structured outcome state returned by magallan backup."""
+
+    BACKED_UP = "backed-up"
+    DELETED = "deleted"
+    NO_BACKUP = "no-backup"
+    NOT_INDEXED = "not-indexed"
+    ALREADY_RUNNING = "already-running"
+    CORRUPT_DB = "corrupt-db"
+    FAILED = "failed"
+
+
+class BackupCommandOutcome(MagallanContract):
+    """Verified snapshot summary returned by magallan backup."""
+
+    status: BackupCliStatus
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    backup_path: str = ""
+    backup_bytes: int = Field(default=0, strict=True, ge=0)
+    replaced_existing: bool = False
+    elapsed_seconds: float = Field(default=0.0, strict=True, ge=0.0)
+    message: str = ""
