@@ -13,7 +13,7 @@ from magallan.app._zoom_cli import (
     run_service_cli,
 )
 from magallan.app._zoom_cli_details import run_impact_cli, run_outline_cli, run_show_cli
-from magallan.app._zoom_cli_search import run_search_cli, run_where_cli
+from magallan.app._zoom_cli_search import run_changes_cli, run_search_cli, run_where_cli
 from magallan.cli._init_cmd import repo_label
 from magallan.errors import ConfigurationError
 
@@ -61,6 +61,8 @@ def _run_zoom_cli_command(
         parser.add_argument("--explain", action="store_true")
     if "limit" in extra_flags or "explain" in extra_flags:
         parser.add_argument("--limit", type=int, default=None)
+    if "last_commit" in extra_flags:
+        parser.add_argument("--last-commit", action="store_true")
     parser.add_argument("--json", action="store_true", dest="as_json")
     parsed = parser.parse_args(list(args))
 
@@ -74,6 +76,7 @@ def _run_zoom_cli_command(
         depth=getattr(parsed, "depth", 2),
         explain=bool(getattr(parsed, "explain", False)),
         limit=getattr(parsed, "limit", None),
+        last_commit=bool(getattr(parsed, "last_commit", False)),
     )
     try:
         outcome = runner(options)
@@ -135,6 +138,17 @@ def handle_where_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
     )
 
 
+def handle_changes_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
+    """Execute magallan changes [since] within strict token budget."""
+    return _run_zoom_cli_command(
+        "magallan changes",
+        args,
+        run_changes_cli,
+        (out, err),
+        extra_flags=frozenset({"last_commit"}),
+    )
+
+
 ZOOM_COMMAND_HANDLERS: dict[str, Callable[[Sequence[str], TextIO, TextIO], int]] = {
     "overview": handle_overview_command,
     "service": handle_service_command,
@@ -143,4 +157,5 @@ ZOOM_COMMAND_HANDLERS: dict[str, Callable[[Sequence[str], TextIO, TextIO], int]]
     "show": handle_show_command,
     "search": handle_search_command,
     "where": handle_where_command,
+    "changes": handle_changes_command,
 }

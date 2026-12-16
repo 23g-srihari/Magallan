@@ -46,6 +46,7 @@ class ZoomCliOptions:
     depth: int = 2
     explain: bool = False
     limit: int | None = None
+    last_commit: bool = False
     embedder_builder: Callable[[MagallanSettings], Embedder] | None = None
     reranker_builder: Callable[[MagallanSettings], Reranker] | None = None
     data_dir_override: Path | None = None

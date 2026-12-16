@@ -9,7 +9,7 @@ from magallan.app._zoom_cli import (
     run_service_cli,
 )
 from magallan.app._zoom_cli_details import run_impact_cli, run_outline_cli, run_show_cli
-from magallan.app._zoom_cli_search import run_search_cli, run_where_cli
+from magallan.app._zoom_cli_search import run_changes_cli, run_search_cli, run_where_cli
 from magallan.app.backup_command import (
     BackupCommandOptions,
     backup_workspace,
@@ -75,6 +75,7 @@ __all__ = [
     "resolve_safe_codebase_root",
     "restore_workspace",
     "resume_workspace",
+    "run_changes_cli",
     "run_impact_cli",
     "run_outline_cli",
     "run_overview_cli",

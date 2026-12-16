@@ -30,6 +30,7 @@ from magallan.cli._workspaces_cmd import (
     handle_workspaces_command,
 )
 from magallan.cli._zoom_cmd import ZOOM_COMMAND_HANDLERS
+from magallan.cli._zoom_router import try_route_zoom_prompt
 from magallan.cli.help_catalog import (
     COMMANDS_BY_NAME,
     render_cli_help,
@@ -137,10 +138,15 @@ def _dispatch_cli(args_list: list[str], io_ctx: _CliIo) -> int:
             file=io_ctx.err,
         )
         return 2
-    hint = suggest_closest_command(cmd)
-    suggestion = f" Did you mean '{hint}'?" if hint else ""
-    print(f"Unknown command '{args_list[0]}'.{suggestion} Run 'magallan help'.", file=io_ctx.err)
-    return 2
+    routed_code = try_route_zoom_prompt(args_list, ZOOM_COMMAND_HANDLERS, (io_ctx.out, io_ctx.err))
+    if routed_code is None:
+        hint = suggest_closest_command(cmd)
+        suggestion = f" Did you mean '{hint}'?" if hint else ""
+        print(
+            f"Unknown command '{args_list[0]}'.{suggestion} Run 'magallan help'.", file=io_ctx.err
+        )
+        routed_code = 2
+    return routed_code
 
 
 def run_cli(

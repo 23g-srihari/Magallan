@@ -3,8 +3,13 @@
 from pathlib import Path
 
 from magallan.adapters.embeddings import FastEmbedAdapter
+from magallan.adapters.git import SubprocessGitInspector
 from magallan.adapters.rerank import get_shared_reranker
-from magallan.adapters.storage import SqliteIndexStore, SqliteVectorIndex
+from magallan.adapters.storage import (
+    SqliteIndexStore,
+    SqliteVectorIndex,
+    SqliteZoomReader,
+)
 from magallan.adapters.tokens import TiktokenCounter
 from magallan.app._zoom_cli import (
     ZoomCliOptions,
@@ -14,6 +19,7 @@ from magallan.app._zoom_cli import (
     open_readonly_zoom,
 )
 from magallan.app.context_packer import ContextPackService
+from magallan.app.context_zoom import ContextZoomService
 from magallan.app.hybrid_search import HybridSearchService
 from magallan.app.index_command import load_safe_checkpoint
 from magallan.config import MagallanSettings
@@ -256,4 +262,71 @@ def run_where_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
         return _run_where_in_store(ctx, query_text, budget, limit_val)
 
 
-__all__ = ["run_search_cli", "run_where_cli"]
+def run_changes_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
+    """Execute Zoom 8 git diff analysis mapped to affected symbols and covering tests."""
+    since_ref = options.target_or_query.strip() or None
+    budget = clamp_mcp_max_tokens(options.max_tokens)
+    with open_readonly_zoom("changes", options) as (guard_outcome, ctx):
+        if guard_outcome is not None:
+            return guard_outcome
+        resolved, settings_ro, health, meta = ctx
+        if health.total_files == 0:
+            return _stub_zoom(
+                ZoomCliStatus.EMPTY,
+                "changes",
+                meta,
+                "No indexed files found in this workspace.",
+                query=since_ref or "",
+            )
+        if not (resolved / ".git").exists():
+            return _stub_zoom(
+                ZoomCliStatus.NOT_FOUND,
+                "changes",
+                meta,
+                "This workspace is not a git repository (no .git folder found).",
+                query=since_ref or "",
+            )
+        alert = format_checkpoint_stop_alert(load_safe_checkpoint(resolved, settings_ro, health))
+        store = SqliteIndexStore(resolved, settings=settings_ro)
+        try:
+            zoom_reader = SqliteZoomReader(resolved, settings=settings_ro)
+            tokens = TiktokenCounter(settings_ro.token_encoding)
+            git_reader = SubprocessGitInspector(resolved)
+            svc = ContextZoomService(
+                store, zoom_reader, tokens, git_reader=git_reader, settings=settings_ro
+            )
+            rendered = svc.changes(
+                since_ref,
+                fallback_to_last_commit=options.last_commit,
+                max_tokens=budget,
+            )
+        except (MagallanError, OSError) as exc:
+            return _stub_zoom(
+                ZoomCliStatus.NOT_FOUND,
+                "changes",
+                meta,
+                f"Failed to read git changes: {exc}",
+                query=since_ref or "",
+            )
+        finally:
+            store.close()
+    text = (
+        f"[Magallan Alert: {alert}]\n\n{rendered.rendered_text}"
+        if alert is not None
+        else rendered.rendered_text
+    )
+    return ZoomCliOutcome(
+        status=ZoomCliStatus.OK,
+        command="changes",
+        workspace_root=meta[0],
+        storage_mode=meta[1],
+        query=since_ref or "",
+        rendered_text=text,
+        token_count=rendered.total_tokens,
+        item_count=1,
+        truncated=rendered.omitted_count > 0,
+        message="Git changes mapped to affected symbols and tests.",
+    )
+
+
+__all__ = ["run_changes_cli", "run_search_cli", "run_where_cli"]
