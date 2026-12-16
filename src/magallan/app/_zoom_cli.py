@@ -1,6 +1,6 @@
 """Shared read-only application orchestration for all 8 Zoom CLI commands."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
@@ -18,6 +18,7 @@ from magallan.app.context_zoom import ContextZoomService
 from magallan.config import MagallanSettings
 from magallan.domain.contracts import IndexHealth, MagallanContract
 from magallan.domain.indexing import clamp_mcp_max_tokens
+from magallan.ports import Embedder, Reranker
 
 _MIN_QUERY_TERM_LEN = 2
 
@@ -43,6 +44,10 @@ class ZoomCliOptions:
     max_tokens: int | None = None
     direction: str = "both"
     depth: int = 2
+    explain: bool = False
+    limit: int | None = None
+    embedder_builder: Callable[[MagallanSettings], Embedder] | None = None
+    reranker_builder: Callable[[MagallanSettings], Reranker] | None = None
     data_dir_override: Path | None = None
     home_dir: Path | None = None
 

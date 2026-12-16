@@ -13,6 +13,7 @@ from magallan.app._zoom_cli import (
     run_service_cli,
 )
 from magallan.app._zoom_cli_details import run_impact_cli, run_outline_cli, run_show_cli
+from magallan.app._zoom_cli_search import run_search_cli
 from magallan.cli._init_cmd import repo_label
 from magallan.errors import ConfigurationError
 
@@ -45,8 +46,7 @@ def _run_zoom_cli_command(
     args: Sequence[str],
     runner: Callable[[ZoomCliOptions], ZoomCliOutcome],
     streams: tuple[TextIO, TextIO],
-    *,
-    with_graph_opts: bool = False,
+    extra_flags: frozenset[str] = frozenset(),
 ) -> int:
     out, err = streams
     parser = argparse.ArgumentParser(prog=prog)
@@ -54,9 +54,13 @@ def _run_zoom_cli_command(
     parser.add_argument("--workspace", default=".")
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--max-tokens", type=int, default=None)
-    if with_graph_opts:
+    if "graph" in extra_flags:
         parser.add_argument("--direction", default="both")
         parser.add_argument("--depth", type=int, default=2)
+    if "explain" in extra_flags:
+        parser.add_argument("--explain", action="store_true")
+    if "limit" in extra_flags or "explain" in extra_flags:
+        parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--json", action="store_true", dest="as_json")
     parsed = parser.parse_args(list(args))
 
@@ -68,6 +72,8 @@ def _run_zoom_cli_command(
         max_tokens=parsed.max_tokens,
         direction=getattr(parsed, "direction", "both"),
         depth=getattr(parsed, "depth", 2),
+        explain=bool(getattr(parsed, "explain", False)),
+        limit=getattr(parsed, "limit", None),
     )
     try:
         outcome = runner(options)
@@ -98,7 +104,7 @@ def handle_outline_command(args: Sequence[str], out: TextIO, err: TextIO) -> int
 def handle_impact_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
     """Execute magallan impact <target_or_prompt> within strict token budget."""
     return _run_zoom_cli_command(
-        "magallan impact", args, run_impact_cli, (out, err), with_graph_opts=True
+        "magallan impact", args, run_impact_cli, (out, err), extra_flags=frozenset({"graph"})
     )
 
 
@@ -107,10 +113,22 @@ def handle_show_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
     return _run_zoom_cli_command("magallan show", args, run_show_cli, (out, err))
 
 
+def handle_search_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
+    """Execute magallan search <query> within strict token budget."""
+    return _run_zoom_cli_command(
+        "magallan search",
+        args,
+        run_search_cli,
+        (out, err),
+        extra_flags=frozenset({"explain", "limit"}),
+    )
+
+
 ZOOM_COMMAND_HANDLERS: dict[str, Callable[[Sequence[str], TextIO, TextIO], int]] = {
     "overview": handle_overview_command,
     "service": handle_service_command,
     "outline": handle_outline_command,
     "impact": handle_impact_command,
     "show": handle_show_command,
+    "search": handle_search_command,
 }
