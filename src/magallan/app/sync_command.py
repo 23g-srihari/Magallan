@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from magallan.adapters.filesystem._editor_targets import validate_uninit_workspace
-from magallan.adapters.storage import resolve_workspace_storage_settings
+from magallan.adapters.storage import WorkspaceJobLock, resolve_workspace_storage_settings
 from magallan.adapters.storage.sqlite_health import inspect_db_readonly
 from magallan.app._sync_helpers import (
+    build_sync_stub,
     check_sync_preconditions,
     check_sync_ssd_budget,
     collect_sync_rel_paths,
@@ -174,44 +175,61 @@ def _execute_sync(
         write_meta=True,
     )
     started = time.monotonic()
-    try:
-        with IndexingService(resolved, settings=cfg, deps=deps) as svc:
-            if force_repo_scope:
-                run_summary = svc.index(
-                    target_mode,
-                    pause_requested=options.pause_requested,
-                    on_progress=options.on_progress,
-                )
+    with WorkspaceJobLock(db_path) as acquired:
+        if not acquired:
+            return build_sync_stub(
+                SyncCliStatus.FAILED,
+                mode_label,
+                meta,
+                "Indexing is already running in this workspace. Wait or run 'magallan pause'.",
+                scope="repo" if force_repo_scope else "paths",
+            )
+        try:
+            with IndexingService(resolved, settings=cfg, deps=deps) as svc:
+                if force_repo_scope:
+                    run_summary = svc.index(
+                        target_mode,
+                        pause_requested=options.pause_requested,
+                        on_progress=options.on_progress,
+                    )
+                    elapsed = round(max(0.0, time.monotonic() - started), 2)
+                    after = inspect_db_readonly(db_path, cfg)
+                    return _format_run_outcome(
+                        run_summary,
+                        after,
+                        meta,
+                        mode_label,
+                        (elapsed, measure_db_files_bytes(db_path)),
+                    )
+                inc_summary = svc.sync_paths(rel_paths, mode=target_mode)
                 elapsed = round(max(0.0, time.monotonic() - started), 2)
                 after = inspect_db_readonly(db_path, cfg)
-                return _format_run_outcome(
-                    run_summary, after, meta, mode_label, (elapsed, measure_db_files_bytes(db_path))
+                return _format_paths_outcome(
+                    inc_summary,
+                    after,
+                    meta,
+                    mode_label,
+                    (elapsed, measure_db_files_bytes(db_path)),
                 )
-            inc_summary = svc.sync_paths(rel_paths, mode=target_mode)
-            elapsed = round(max(0.0, time.monotonic() - started), 2)
+        except ModelUnavailableError as exc:
             after = inspect_db_readonly(db_path, cfg)
-            return _format_paths_outcome(
-                inc_summary, after, meta, mode_label, (elapsed, measure_db_files_bytes(db_path))
+            return SyncCommandOutcome(
+                status=SyncCliStatus.FAILED,
+                mode=mode_label,
+                workspace_root=meta[0],
+                storage_mode=meta[1],
+                db_path=meta[2],
+                scope="repo" if force_repo_scope else "paths",
+                message=(
+                    f"Smart mode AI model unavailable ({exc}). Existing text index "
+                    f"({after.total_files} files) is intact; run 'magallan doctor' to inspect."
+                ),
+                total_files=after.total_files,
+                embedded_symbols=after.embedded_symbols,
+                elapsed_seconds=round(max(0.0, time.monotonic() - started), 2),
+                db_size_bytes=measure_db_files_bytes(db_path),
+                diagnostics=(str(exc),),
             )
-    except ModelUnavailableError as exc:
-        after = inspect_db_readonly(db_path, cfg)
-        return SyncCommandOutcome(
-            status=SyncCliStatus.FAILED,
-            mode=mode_label,
-            workspace_root=meta[0],
-            storage_mode=meta[1],
-            db_path=meta[2],
-            scope="repo" if force_repo_scope else "paths",
-            message=(
-                f"Smart mode AI model unavailable ({exc}). Existing text index "
-                f"({after.total_files} files) is intact; run 'magallan doctor' to inspect."
-            ),
-            total_files=after.total_files,
-            embedded_symbols=after.embedded_symbols,
-            elapsed_seconds=round(max(0.0, time.monotonic() - started), 2),
-            db_size_bytes=measure_db_files_bytes(db_path),
-            diagnostics=(str(exc),),
-        )
 
 
 def sync_workspace(options: SyncCommandOptions) -> SyncCommandOutcome:

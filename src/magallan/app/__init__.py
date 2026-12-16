@@ -12,6 +12,7 @@ from magallan.app.index_command import (
 from magallan.app.indexing_service import IndexingDependencies, IndexingService
 from magallan.app.mcp_workspace import McpWorkspaceRuntime
 from magallan.app.pause_command import PauseCommandOptions, pause_workspace
+from magallan.app.resume_command import ResumeCommandOptions, resume_workspace
 from magallan.app.sync_command import SyncCommandOptions, sync_workspace
 from magallan.app.watch_command import WatchCommandOptions, watch_workspace
 
@@ -24,12 +25,14 @@ __all__ = [
     "IndexingService",
     "McpWorkspaceRuntime",
     "PauseCommandOptions",
+    "ResumeCommandOptions",
     "SyncCommandOptions",
     "WatchCommandOptions",
     "execute_workspace_index",
     "pause_workspace",
     "plan_workspace_index",
     "resolve_safe_codebase_root",
+    "resume_workspace",
     "sync_workspace",
     "watch_workspace",
 ]

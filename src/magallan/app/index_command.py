@@ -5,11 +5,16 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from magallan.adapters.embeddings.gpu_probe import detect_gpu_provider_candidates
 from magallan.adapters.filesystem import preflight_scan_workspace
 from magallan.adapters.filesystem._editor_targets import validate_uninit_workspace
-from magallan.adapters.storage import SqliteCheckpointStore, resolve_workspace_storage_settings
+from magallan.adapters.storage import (
+    SqliteCheckpointStore,
+    WorkspaceJobLock,
+    resolve_workspace_storage_settings,
+)
 from magallan.adapters.storage.sqlite_health import WAL_SUFFIXES, inspect_db_readonly
 from magallan.app.indexing_service import IndexingDependencies, IndexingService
 from magallan.config import MagallanSettings
@@ -227,6 +232,49 @@ def _check_preconditions(
     return None
 
 
+def _format_index_result(
+    plan: IndexCommandPlan,
+    run_summary: Any,
+    health: IndexHealth,
+    timing: tuple[float, int],
+    target_mode: IndexingMode,
+) -> IndexCommandOutcome:
+    elapsed, db_bytes = timing
+    mode_label = format_cli_mode_name(target_mode)
+    if run_summary.paused:
+        outcome_status = IndexCliStatus.PAUSED
+        msg = "Indexing paused safely. Run 'magallan resume' later to continue."
+    elif run_summary.checkpoint.status == CheckpointStatus.FAILED:
+        outcome_status = IndexCliStatus.FAILED
+        msg = run_summary.diagnostics[0] if run_summary.diagnostics else "Indexing failed."
+    elif plan.existing_mode == "fast" and target_mode == IndexingMode.SHORT_CARD_AI:
+        outcome_status = IndexCliStatus.UPGRADED
+        msg = (
+            f"Upgraded to Smart mode ({health.total_files} files, "
+            f"{health.embedded_symbols} AI vectors)."
+        )
+    else:
+        outcome_status = IndexCliStatus.INDEXED
+        msg = f"Indexed {health.total_files} files in {mode_label.title()} mode."
+    return IndexCommandOutcome(
+        status=outcome_status,
+        mode=mode_label,
+        workspace_root=plan.workspace_root,
+        storage_mode=plan.storage_mode,
+        db_path=plan.db_path,
+        message=msg,
+        total_files=health.total_files,
+        parsed_files=run_summary.parsed_files,
+        skipped_unchanged_files=run_summary.skipped_unchanged_files,
+        total_symbols=health.total_symbols,
+        embedded_symbols=health.embedded_symbols,
+        provider_used=run_summary.provider_used,
+        elapsed_seconds=elapsed,
+        db_size_bytes=db_bytes,
+        diagnostics=run_summary.diagnostics,
+    )
+
+
 def execute_workspace_index(
     plan: IndexCommandPlan,
     options: IndexCommandOptions,
@@ -251,67 +299,45 @@ def execute_workspace_index(
         else IndexingDependencies()
     )
     started = time.monotonic()
-    try:
-        with IndexingService(resolved, settings=cfg, deps=deps) as svc:
-            result = svc.index(
-                target_mode,
-                pause_requested=options.pause_requested,
-                on_progress=options.on_progress,
+    with WorkspaceJobLock(db_path) as acquired:
+        if not acquired:
+            return _plan_outcome(
+                plan,
+                IndexCliStatus.FAILED,
+                mode_label,
+                "Indexing is already running in this workspace. Wait or run 'magallan pause'.",
             )
-    except ModelUnavailableError as exc:
-        health = inspect_db_readonly(db_path, cfg)
-        return IndexCommandOutcome(
-            status=IndexCliStatus.FAILED,
-            mode=mode_label,
-            workspace_root=plan.workspace_root,
-            storage_mode=plan.storage_mode,
-            db_path=plan.db_path,
-            message=(
-                f"Smart mode AI model unavailable ({exc}). Fast index ({health.total_files} "
-                "files) is intact; run 'magallan doctor' to inspect model cache."
-            ),
-            total_files=health.total_files,
-            total_symbols=health.total_symbols,
-            embedded_symbols=health.embedded_symbols,
-            elapsed_seconds=round(max(0.0, time.monotonic() - started), 2),
-            db_size_bytes=measure_db_files_bytes(db_path),
-            diagnostics=(str(exc),),
-        )
+        try:
+            with IndexingService(resolved, settings=cfg, deps=deps) as svc:
+                result = svc.index(
+                    target_mode,
+                    pause_requested=options.pause_requested,
+                    on_progress=options.on_progress,
+                )
+        except ModelUnavailableError as exc:
+            health = inspect_db_readonly(db_path, cfg)
+            return IndexCommandOutcome(
+                status=IndexCliStatus.FAILED,
+                mode=mode_label,
+                workspace_root=plan.workspace_root,
+                storage_mode=plan.storage_mode,
+                db_path=plan.db_path,
+                message=(
+                    f"Smart mode AI model unavailable ({exc}). Fast index ({health.total_files} "
+                    "files) is intact; run 'magallan doctor' to inspect model cache."
+                ),
+                total_files=health.total_files,
+                total_symbols=health.total_symbols,
+                embedded_symbols=health.embedded_symbols,
+                elapsed_seconds=round(max(0.0, time.monotonic() - started), 2),
+                db_size_bytes=measure_db_files_bytes(db_path),
+                diagnostics=(str(exc),),
+            )
 
     elapsed = round(max(0.0, time.monotonic() - started), 2)
     health = inspect_db_readonly(db_path, cfg)
-    db_bytes = measure_db_files_bytes(db_path)
-    if result.paused:
-        outcome_status = IndexCliStatus.PAUSED
-        msg = "Indexing paused safely. Run 'magallan resume' later to continue."
-    elif result.checkpoint.status == CheckpointStatus.FAILED:
-        outcome_status = IndexCliStatus.FAILED
-        msg = result.diagnostics[0] if result.diagnostics else "Indexing failed."
-    elif plan.existing_mode == "fast" and target_mode == IndexingMode.SHORT_CARD_AI:
-        outcome_status = IndexCliStatus.UPGRADED
-        msg = (
-            f"Upgraded to Smart mode ({health.total_files} files, "
-            f"{health.embedded_symbols} AI vectors)."
-        )
-    else:
-        outcome_status = IndexCliStatus.INDEXED
-        msg = f"Indexed {health.total_files} files in {mode_label.title()} mode."
-    return IndexCommandOutcome(
-        status=outcome_status,
-        mode=mode_label,
-        workspace_root=plan.workspace_root,
-        storage_mode=plan.storage_mode,
-        db_path=plan.db_path,
-        message=msg,
-        total_files=health.total_files,
-        parsed_files=result.parsed_files,
-        skipped_unchanged_files=result.skipped_unchanged_files,
-        total_symbols=health.total_symbols,
-        embedded_symbols=health.embedded_symbols,
-        provider_used=result.provider_used,
-        elapsed_seconds=elapsed,
-        db_size_bytes=db_bytes,
-        diagnostics=result.diagnostics,
+    return _format_index_result(
+        plan, result, health, (elapsed, measure_db_files_bytes(db_path)), target_mode
     )
 
 

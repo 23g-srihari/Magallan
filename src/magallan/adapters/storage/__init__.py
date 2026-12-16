@@ -9,6 +9,7 @@ from magallan.adapters.storage.app_data import (
     resolve_global_indexes_root,
     resolve_workspace_storage_settings,
 )
+from magallan.adapters.storage.job_lock import WorkspaceJobLock, is_workspace_job_active
 from magallan.adapters.storage.schema import SCHEMA_VERSION
 from magallan.adapters.storage.sqlite_checkpoint import SqliteCheckpointStore
 from magallan.adapters.storage.sqlite_embedding_queue import SqliteEmbeddingQueue
@@ -29,8 +30,10 @@ __all__ = [
     "SqliteIndexStore",
     "SqliteVectorIndex",
     "SqliteZoomReader",
+    "WorkspaceJobLock",
     "create_db_backup",
     "find_prunable_workspaces",
+    "is_workspace_job_active",
     "list_stored_workspaces",
     "prune_stored_workspaces",
     "read_workspace_config_snapshot",

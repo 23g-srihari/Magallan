@@ -190,3 +190,37 @@ class PauseCommandOutcome(MagallanContract):
     progress_pct: float = Field(default=0.0, strict=True, ge=0.0, le=100.0)
     paused_at: datetime | None = None
     message: str = ""
+
+
+class ResumeCliStatus(StrEnum):
+    """Structured outcome state returned by magallan resume."""
+
+    RESUMED = "resumed"
+    ALREADY_COMPLETE = "already-complete"
+    ALREADY_RUNNING = "already-running"
+    NOT_INDEXED = "not-indexed"
+    MODE_LOCKED = "mode-locked"
+    PAUSED = "paused"
+    CORRUPT_DB = "corrupt-db"
+    FAILED = "failed"
+
+
+class ResumeCommandOutcome(MagallanContract):
+    """Summary returned by magallan resume across terminal and IDEs."""
+
+    status: ResumeCliStatus
+    mode: str = "none"
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    phase: int = Field(default=0, strict=True, ge=0)
+    total_files: int = Field(default=0, strict=True, ge=0)
+    parsed_files: int = Field(default=0, strict=True, ge=0)
+    deleted_files: int = Field(default=0, strict=True, ge=0)
+    skipped_unchanged_files: int = Field(default=0, strict=True, ge=0)
+    embedded_symbols: int = Field(default=0, strict=True, ge=0)
+    provider_used: str = ""
+    elapsed_seconds: float = Field(default=0.0, strict=True, ge=0.0)
+    db_size_bytes: int = Field(default=0, strict=True, ge=0)
+    message: str = ""
+    diagnostics: tuple[str, ...] = ()

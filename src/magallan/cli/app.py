@@ -20,6 +20,7 @@ from magallan.adapters.storage import (
 from magallan.cli._index_cmd import handle_index_command
 from magallan.cli._init_cmd import handle_init_command
 from magallan.cli._pause_cmd import handle_pause_command
+from magallan.cli._resume_cmd import handle_resume_command
 from magallan.cli._sync_cmd import handle_sync_command
 from magallan.cli._uninit_cmd import handle_uninit_command
 from magallan.cli._watch_cmd import handle_watch_command
@@ -277,6 +278,7 @@ _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "sync": lambda args, io_ctx: handle_sync_command(args, io_ctx.out, io_ctx.err),
     "watch": lambda args, io_ctx: handle_watch_command(args, io_ctx.out, io_ctx.err),
     "pause": lambda args, io_ctx: handle_pause_command(args, io_ctx.out, io_ctx.err),
+    "resume": lambda args, io_ctx: handle_resume_command(args, io_ctx.out, io_ctx.err),
     "serve": _handle_serve,
 }
 
@@ -301,7 +303,7 @@ def _dispatch_cli(args_list: list[str], io_ctx: _CliIo) -> int:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
             f"Currently available: help, version, init, uninit, workspaces, prune, config, "
-            "index, sync, watch, pause, serve. Run 'magallan help'.",
+            "index, sync, watch, pause, resume, serve. Run 'magallan help'.",
             file=io_ctx.err,
         )
         return 2
