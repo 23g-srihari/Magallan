@@ -13,7 +13,7 @@ from magallan.app._zoom_cli import (
     run_service_cli,
 )
 from magallan.app._zoom_cli_details import run_impact_cli, run_outline_cli, run_show_cli
-from magallan.app._zoom_cli_search import run_search_cli
+from magallan.app._zoom_cli_search import run_search_cli, run_where_cli
 from magallan.cli._init_cmd import repo_label
 from magallan.errors import ConfigurationError
 
@@ -124,6 +124,17 @@ def handle_search_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
     )
 
 
+def handle_where_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
+    """Execute magallan where <exact_text> within strict token budget."""
+    return _run_zoom_cli_command(
+        "magallan where",
+        args,
+        run_where_cli,
+        (out, err),
+        extra_flags=frozenset({"limit"}),
+    )
+
+
 ZOOM_COMMAND_HANDLERS: dict[str, Callable[[Sequence[str], TextIO, TextIO], int]] = {
     "overview": handle_overview_command,
     "service": handle_service_command,
@@ -131,4 +142,5 @@ ZOOM_COMMAND_HANDLERS: dict[str, Callable[[Sequence[str], TextIO, TextIO], int]]
     "impact": handle_impact_command,
     "show": handle_show_command,
     "search": handle_search_command,
+    "where": handle_where_command,
 }

@@ -89,7 +89,7 @@ ZOOM_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "magallan where <token_or_prompt> [--limit N]",
         "magallan where HTTP_429",
         options=(OPT_LIMIT, *COMMON_ZOOM_OPTS),
-        status="step-8.3",
+        status="ready",
     ),
     CliCommandSpec(
         "changes",

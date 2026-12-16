@@ -181,4 +181,79 @@ def run_search_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
         return _run_search_in_store(ctx, query_text, budget, options)
 
 
-__all__ = ["run_search_cli"]
+def _run_where_in_store(
+    ctx: tuple[Path, MagallanSettings, IndexHealth, tuple[str, str]],
+    query_text: str,
+    budget: int,
+    limit_val: int,
+) -> ZoomCliOutcome:
+    resolved, settings_ro, health, meta = ctx
+    alert = format_checkpoint_stop_alert(load_safe_checkpoint(resolved, settings_ro, health))
+    store = SqliteIndexStore(resolved, settings=settings_ro)
+    vectors = SqliteVectorIndex(resolved, settings=settings_ro)
+    try:
+        tokens = TiktokenCounter(settings_ro.token_encoding)
+        search_svc = HybridSearchService(store, vectors, settings=settings_ro)
+        packer = ContextPackService(store, search_svc, tokens, settings=settings_ro)
+        loc_result = packer.pack_locations(query_text, max_tokens=budget, limit=limit_val)
+    finally:
+        vectors.close()
+        store.close()
+    if loc_result.included_count == 0:
+        return _stub_zoom(
+            ZoomCliStatus.EMPTY,
+            "where",
+            meta,
+            f"No exact locations found for '{query_text}'.",
+            query=query_text,
+        )
+    text = (
+        f"[Magallan Alert: {alert}]\n\n{loc_result.rendered_text}"
+        if alert is not None
+        else loc_result.rendered_text
+    )
+    return ZoomCliOutcome(
+        status=ZoomCliStatus.OK,
+        command="where",
+        workspace_root=meta[0],
+        storage_mode=meta[1],
+        query=query_text,
+        rendered_text=text,
+        token_count=loc_result.total_tokens,
+        item_count=loc_result.included_count,
+        truncated=loc_result.omitted_count > 0,
+        message=f"Found {loc_result.included_count} exact location(s).",
+    )
+
+
+def run_where_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
+    """Execute Zoom 7 fast exact file:line location lookup without loading AI models."""
+    query_text = options.target_or_query.strip()
+    if not query_text:
+        return ZoomCliOutcome(
+            status=ZoomCliStatus.NOT_FOUND,
+            command="where",
+            workspace_root=str(options.workspace_root),
+            storage_mode="local" if options.use_local else "global",
+            message=(
+                'Pass an exact name, symbol, or error text, e.g. magallan where "WorkspaceJobLock".'
+            ),
+        )
+    budget = clamp_mcp_max_tokens(options.max_tokens)
+    limit_val = max(1, min(100, options.limit)) if options.limit is not None else 50
+    with open_readonly_zoom("where", options) as (guard_outcome, ctx):
+        if guard_outcome is not None:
+            return guard_outcome
+        _resolved, _settings_ro, health, meta = ctx
+        if health.total_files == 0:
+            return _stub_zoom(
+                ZoomCliStatus.EMPTY,
+                "where",
+                meta,
+                "No indexed files found in this workspace.",
+                query=query_text,
+            )
+        return _run_where_in_store(ctx, query_text, budget, limit_val)
+
+
+__all__ = ["run_search_cli", "run_where_cli"]
