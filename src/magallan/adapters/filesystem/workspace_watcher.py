@@ -9,10 +9,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from magallan.adapters.filesystem.preflight_scanner import take_fast_watch_snapshot
 from magallan.adapters.filesystem.workspace_scanner import (
     IGNORE_FILENAMES,
     MAX_IGNORE_FILE_BYTES,
-    SafeWorkspaceScanner,
 )
 from magallan.config import MagallanSettings, StorageError, load_settings
 from magallan.domain.indexing import (
@@ -20,6 +20,8 @@ from magallan.domain.indexing import (
     IgnoreRule,
     RawFileEvent,
     coalesce_file_events,
+    is_transient_editor_temp_path,
+    is_watch_control_path,
     parse_ignore_lines,
     should_watch_relative_path,
 )
@@ -86,11 +88,6 @@ def filter_watchable_paths(
     return tuple(sorted(kept))
 
 
-def _take_snapshot(scanner: SafeWorkspaceScanner) -> dict[str, tuple[int, int]]:
-    scan_res = scanner.scan()
-    return {cand.relative_path: (cand.mtime_ns, cand.size_bytes) for cand in scan_res.candidates}
-
-
 def _diff_snapshots(
     previous: dict[str, tuple[int, int]],
     current: dict[str, tuple[int, int]],
@@ -141,7 +138,6 @@ class DebouncedWorkspaceWatcher:
         self._settings = settings or load_settings()
         self._poll_interval_ms = max(10, poll_interval_ms)
         self._prefer_watchfiles = prefer_watchfiles
-        self._scanner = SafeWorkspaceScanner(self._root, settings=self._settings)
 
     def watch(
         self,
@@ -193,11 +189,21 @@ class DebouncedWorkspaceWatcher:
                 stop_event=stop_event,
             ):
                 events = _convert_watchfiles_changes(resolved_root, raw_changes)
-                filtered = filter_watchable_paths(
-                    resolved_root, [ev.relative_path for ev in events]
-                )
-                if filtered:
-                    on_batch(filtered)
+                raw_rels = [
+                    ev.relative_path
+                    for ev in events
+                    if not is_transient_editor_temp_path(ev.relative_path)
+                ]
+                ctrl = [p for p in raw_rels if is_watch_control_path(p)]
+                watchable = list(filter_watchable_paths(resolved_root, raw_rels))
+                dir_rels = [
+                    p
+                    for p in raw_rels
+                    if p not in watchable and p not in ctrl and (resolved_root / p).is_dir()
+                ]
+                combined = tuple(dict.fromkeys([*ctrl, *dir_rels, *watchable]))
+                if combined:
+                    on_batch(combined)
                     batches_delivered += 1
         finally:
             stop_event.set()
@@ -209,13 +215,15 @@ class DebouncedWorkspaceWatcher:
         stop_requested: Callable[[], bool] | None,
         debounce_ms: int,
     ) -> int:
-        snapshot = _take_snapshot(self._scanner)
+        snapshot = take_fast_watch_snapshot(self._root, self._settings.max_file_bytes)
         buffer = _DebounceBuffer()
         batches_delivered = 0
         debounce_sec = max(0.01, debounce_ms / 1000.0)
         sleep_sec = self._poll_interval_ms / 1000.0
         while not (stop_requested is not None and stop_requested()):
-            current = _take_snapshot(self._scanner)
+            if not self._root.exists() or not self._root.is_dir():
+                break
+            current = take_fast_watch_snapshot(self._root, self._settings.max_file_bytes)
             events = _diff_snapshots(snapshot, current)
             now_mono = time.monotonic()
             if events:

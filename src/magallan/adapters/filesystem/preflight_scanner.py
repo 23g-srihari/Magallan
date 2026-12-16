@@ -16,6 +16,8 @@ from magallan.config import MagallanSettings, StorageError, load_settings
 from magallan.domain.indexing import (
     IgnoreRule,
     classify_file_redundancy,
+    is_transient_editor_temp_path,
+    is_watch_control_path,
     should_prune_directory,
 )
 from magallan.domain.parsing import detect_language
@@ -122,6 +124,88 @@ def _sample_one_subtree(
         weight *= len(dir_summary.child_dirs)
         abs_dir, rel_dir, rules = rng.choice(dir_summary.child_dirs)
     return walk_files, walk_bytes
+
+
+def _snapshot_file_meta(
+    entry: os.DirEntry[str],
+    rel_path: str,
+    scoped_rules: tuple[IgnoreRule, ...],
+    max_file_bytes: int,
+) -> tuple[int, int] | None:
+    if is_transient_editor_temp_path(rel_path):
+        return None
+    try:
+        stat_meta = entry.stat(follow_symlinks=False)
+    except OSError:
+        return None
+    if is_watch_control_path(rel_path):
+        return stat_meta.st_mtime_ns, stat_meta.st_size
+    if (
+        classify_file_redundancy(rel_path, rules=scoped_rules) is None
+        and detect_language(rel_path) is not None
+        and stat_meta.st_size <= max_file_bytes
+    ):
+        return stat_meta.st_mtime_ns, stat_meta.st_size
+    return None
+
+
+def _visit_watch_snapshot_dir(
+    abs_dir: Path,
+    rel_dir: str,
+    parent_rules: tuple[IgnoreRule, ...],
+    bounds: tuple[Path, int],
+) -> tuple[dict[str, tuple[int, int]], list[tuple[Path, str, tuple[IgnoreRule, ...]]]]:
+    resolved_root, max_file_bytes = bounds
+    try:
+        with os.scandir(abs_dir) as dir_iter:
+            entries = list(dir_iter)
+    except OSError:
+        return {}, []
+    local_rules = _read_dir_ignore_rules(abs_dir, rel_dir)
+    scoped_rules = (*parent_rules, *local_rules) if local_rules else parent_rules
+    has_manifest = _detect_adjacent_manifest(entries)
+    snap: dict[str, tuple[int, int]] = {}
+    children: list[tuple[Path, str, tuple[IgnoreRule, ...]]] = []
+    for entry in entries:
+        if entry.is_symlink():
+            continue
+        rel_path = f"{rel_dir}/{entry.name}" if rel_dir else entry.name
+        try:
+            is_dir = entry.is_dir(follow_symlinks=False)
+        except OSError:
+            continue
+        if is_dir:
+            if (
+                _is_inside_workspace(entry.path, resolved_root)
+                and not (
+                    should_prune_directory(
+                        rel_path, has_adjacent_manifest=has_manifest, rules=scoped_rules
+                    )[0]
+                )
+            ):
+                children.append((Path(entry.path), rel_path, scoped_rules))
+            continue
+        meta = _snapshot_file_meta(entry, rel_path, scoped_rules, max_file_bytes)
+        if meta is not None:
+            snap[rel_path] = meta
+    return snap, children
+
+
+def take_fast_watch_snapshot(root: Path, max_file_bytes: int) -> dict[str, tuple[int, int]]:
+    """Collect mtime and size metadata across kept source and ignore files without reading them."""
+    if not root.exists() or not root.is_dir():
+        return {}
+    resolved_root = root.resolve()
+    snap: dict[str, tuple[int, int]] = {}
+    queue: deque[tuple[Path, str, tuple[IgnoreRule, ...]]] = deque([(resolved_root, "", ())])
+    while queue:
+        abs_dir, rel_dir, parent_rules = queue.popleft()
+        dir_snap, children = _visit_watch_snapshot_dir(
+            abs_dir, rel_dir, parent_rules, (resolved_root, max_file_bytes)
+        )
+        snap.update(dir_snap)
+        queue.extend(children)
+    return snap
 
 
 def _extrapolate_remaining_frontier(

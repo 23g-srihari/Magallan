@@ -144,3 +144,24 @@ def fail_checkpoint(
     return checkpoint.model_copy(
         update={"status": CheckpointStatus.FAILED, "updated_at": updated_at, "note": note}
     )
+
+
+def format_checkpoint_stop_alert(checkpoint: IndexingCheckpoint | None) -> str | None:
+    """Format stop timestamp, reason, and recovery hint when indexing paused or failed."""
+    if checkpoint is None or checkpoint.status not in {
+        CheckpointStatus.FAILED,
+        CheckpointStatus.PAUSED,
+    }:
+        return None
+    stamp = checkpoint.updated_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+    reason = checkpoint.note.strip() or (
+        "Indexing paused"
+        if checkpoint.status == CheckpointStatus.PAUSED
+        else "Indexing stopped unexpectedly"
+    )
+    action = (
+        "Free disk space or check 'magallan doctor', then run 'magallan resume' or 'magallan sync'."
+        if "ssd" in reason.lower() or checkpoint.status == CheckpointStatus.FAILED
+        else "Run 'magallan resume' to continue."
+    )
+    return f"Stopped on {stamp} — {reason}. {action}"

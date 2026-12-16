@@ -26,6 +26,7 @@ from magallan.config import MagallanSettings, load_settings
 from magallan.domain.indexing import (
     AUTO_INDEX_MAX_FILES,
     clamp_mcp_max_tokens,
+    format_checkpoint_stop_alert,
     validate_mcp_relative_path,
 )
 from magallan.domain.packing import PackBudgetConfig
@@ -163,6 +164,11 @@ class McpWorkspaceRuntime:
             ctx.store, ctx.zoom_reader, ctx.tokens, ctx.git_reader, settings=ctx.settings
         )
 
+    @staticmethod
+    def _with_stop_alert(ctx: _WorkspaceContext, body: str) -> str:
+        alert = format_checkpoint_stop_alert(ctx.checkpoints.load_checkpoint())
+        return f"[Magallan Alert: {alert}]\n\n{body}" if alert is not None else body
+
     def _ensure_ai_models(self, ctx: _WorkspaceContext) -> tuple[Embedder, Reranker]:
         with self._lock:
             if ctx.embedder is None:
@@ -188,8 +194,9 @@ class McpWorkspaceRuntime:
             return notice
         budget = clamp_mcp_max_tokens(max_tokens, default_tokens=self._settings.max_tokens)
         scoped_path = validate_mcp_relative_path(path) if path.strip() else None
-        result = self._zoom_service(ctx).overview(scoped_path, max_tokens=budget)
-        return result.rendered_text
+        return self._with_stop_alert(
+            ctx, self._zoom_service(ctx).overview(scoped_path, max_tokens=budget).rendered_text
+        )
 
     def get_skeleton(self, file_path: str, max_tokens: int = 1500, workspace_root: str = "") -> str:
         """Render Zoom 3 collapsed file outline with imports and edges."""
@@ -198,7 +205,9 @@ class McpWorkspaceRuntime:
         if notice is not None:
             return notice
         budget = clamp_mcp_max_tokens(max_tokens, default_tokens=self._settings.skeleton_max_tokens)
-        return self._zoom_service(ctx).skeleton(clean_file, max_tokens=budget).rendered_text
+        return self._with_stop_alert(
+            ctx, self._zoom_service(ctx).skeleton(clean_file, max_tokens=budget).rendered_text
+        )
 
     def get_symbol_deps(
         self,
@@ -217,10 +226,11 @@ class McpWorkspaceRuntime:
         if notice is not None:
             return notice
         budget = clamp_mcp_max_tokens(max_tokens, default_tokens=self._settings.max_tokens)
-        return (
+        return self._with_stop_alert(
+            ctx,
             self._zoom_service(ctx)
             .trace(clean_symbol, direction=zoom_dir, max_depth=max_depth, max_tokens=budget)
-            .rendered_text
+            .rendered_text,
         )
 
     def get_symbol(self, symbol_name: str, max_tokens: int = 3000, workspace_root: str = "") -> str:
@@ -232,7 +242,9 @@ class McpWorkspaceRuntime:
         if notice is not None:
             return notice
         budget = clamp_mcp_max_tokens(max_tokens, default_tokens=self._settings.max_tokens)
-        return self._zoom_service(ctx).symbol(clean_symbol, max_tokens=budget).rendered_text
+        return self._with_stop_alert(
+            ctx, self._zoom_service(ctx).symbol(clean_symbol, max_tokens=budget).rendered_text
+        )
 
     def search_code(
         self,
@@ -257,14 +269,16 @@ class McpWorkspaceRuntime:
         )
         packer = ContextPackService(ctx.store, search_svc, ctx.tokens, settings=ctx.settings)
         if locations_only:
-            return packer.pack_locations(clean_query, max_tokens=budget).rendered_text
+            return self._with_stop_alert(
+                ctx, packer.pack_locations(clean_query, max_tokens=budget).rendered_text
+            )
         prompt = packer.pack_prompt(
             clean_query,
             config=PackBudgetConfig(max_tokens=budget),
             use_semantic=has_vectors,
             use_rerank=has_vectors,
         )
-        return prompt.rendered_text
+        return self._with_stop_alert(ctx, prompt.rendered_text)
 
     def get_recent_changes(
         self, since: str = "", max_tokens: int = 3000, workspace_root: str = ""
@@ -275,10 +289,11 @@ class McpWorkspaceRuntime:
             return notice
         budget = clamp_mcp_max_tokens(max_tokens, default_tokens=self._settings.max_tokens)
         scope = since.strip() or None
-        return (
+        return self._with_stop_alert(
+            ctx,
             self._zoom_service(ctx)
             .changes(scope, fallback_to_last_commit=True, max_tokens=budget)
-            .rendered_text
+            .rendered_text,
         )
 
     def index_status(self, workspace_root: str = "") -> str:
@@ -300,12 +315,14 @@ class McpWorkspaceRuntime:
             if checkpoint is not None
             else "none"
         )
+        alert = format_checkpoint_stop_alert(checkpoint)
+        alert_line = f"\nAlert: {alert}" if alert is not None else ""
         return (
             f"Workspace: {resolved.as_posix()}\n"
             f"State: {mode_label} | DB Healthy: {health.is_healthy}\n"
             f"Files: {health.total_files} | Symbols: {health.total_symbols} "
             f"| Embedded Vectors: {health.embedded_symbols}\n"
-            f"Checkpoint: {cp_note}"
+            f"Checkpoint: {cp_note}{alert_line}"
         )
 
 

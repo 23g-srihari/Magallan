@@ -144,11 +144,20 @@ CORE_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "watch",
         "Indexing & Live Sync",
         "watch",
-        "Watch your saved edits and keep the index updated live.",
-        "magallan watch [--mode fast|smart] [--workspace PATH] [--local]",
+        "Watch saved edits, folder moves, and .gitignore changes live cleanly.",
+        "magallan watch [--mode fast|smart] [--workspace PATH] [--local] [--json]",
         "magallan watch",
-        options=(OPT_MODE, OPT_WORKSPACE, OPT_LOCAL),
-        status="next",
+        options=(
+            OPT_MODE,
+            OPT_WORKSPACE,
+            OPT_LOCAL,
+            CliOptionSpec(
+                "--debounce-ms", "Wait time in milliseconds before syncing an edit burst."
+            ),
+            CliOptionSpec("--quiet", "Only print alerts while hiding routine edit sync lines."),
+            OPT_JSON,
+        ),
+        status="ready",
     ),
     CliCommandSpec(
         "pause",

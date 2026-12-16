@@ -13,6 +13,7 @@ from magallan.app._sync_helpers import (
     check_sync_ssd_budget,
     collect_sync_rel_paths,
     measure_sync_inputs,
+    record_stopped_checkpoint,
 )
 from magallan.app.index_command import (
     format_cli_mode_name,
@@ -263,6 +264,7 @@ def sync_workspace(options: SyncCommandOptions) -> SyncCommandOutcome:
         target_mode, (candidate_count, source_bytes), free_bytes, meta
     )
     if ssd_blocked is not None:
+        record_stopped_checkpoint(resolved, settings_ro, target_mode, ssd_blocked.message)
         return ssd_blocked
 
     return _execute_sync(resolved, options, deps, target_mode, (rel_paths, force_repo_scope, meta))

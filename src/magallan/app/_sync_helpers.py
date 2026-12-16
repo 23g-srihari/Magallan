@@ -7,13 +7,14 @@ from pathlib import Path
 
 from magallan.adapters.embeddings.gpu_probe import detect_gpu_provider_candidates
 from magallan.adapters.filesystem import SafeWorkspaceScanner, preflight_scan_workspace
-from magallan.adapters.storage import SqliteIndexStore
+from magallan.adapters.storage import SqliteCheckpointStore, SqliteIndexStore
 from magallan.app.index_command import (
     format_cli_mode_name,
     normalize_cli_mode,
     resolve_existing_index_mode,
 )
 from magallan.app.indexing_service import IndexingDependencies
+from magallan.clock import utc_now
 from magallan.config import MagallanSettings
 from magallan.domain.contracts import IndexHealth
 from magallan.domain.indexing import (
@@ -26,8 +27,10 @@ from magallan.domain.indexing import (
     SyncCommandOutcome,
     check_ssd_free_space,
     estimate_indexing_plan,
+    fail_checkpoint,
+    start_checkpoint,
 )
-from magallan.errors import ConfigurationError
+from magallan.errors import ConfigurationError, StorageError
 
 
 def build_sync_stub(
@@ -231,3 +234,24 @@ def check_sync_ssd_budget(
         meta,
         ssd.reason,
     )
+
+
+def record_stopped_checkpoint(
+    workspace_root: Path,
+    settings: MagallanSettings,
+    target_mode: IndexingMode,
+    reason: str,
+) -> None:
+    """Persist stop reason and timestamp when sync or watch halts unexpectedly."""
+    try:
+        cp_store = SqliteCheckpointStore(workspace_root, settings=settings)
+        existing = cp_store.load_checkpoint()
+        base = existing or start_checkpoint(target_mode, total_files=0, updated_at=utc_now())
+        stopped = fail_checkpoint(
+            base.model_copy(update={"mode": target_mode}),
+            updated_at=utc_now(),
+            note=reason,
+        )
+        cp_store.save_checkpoint(stopped)
+    except (StorageError, OSError):
+        return

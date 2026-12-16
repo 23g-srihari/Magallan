@@ -11,11 +11,16 @@ from magallan.adapters.embeddings import (
     GpuProbeResult,
     probe_gpu_execution_provider,
 )
-from magallan.adapters.filesystem import filter_watchable_paths
+from magallan.adapters.filesystem import SafeWorkspaceScanner, filter_watchable_paths
 from magallan.app._indexing_phase2 import EmbedderFactory, collect_calls_hints_for_batch
 from magallan.config import MagallanSettings
 from magallan.domain.contracts import SymbolChunk
-from magallan.domain.indexing import IncrementalSyncResult, IndexingMode
+from magallan.domain.indexing import (
+    IncrementalSyncResult,
+    IndexingMode,
+    is_transient_editor_temp_path,
+    is_watch_control_path,
+)
 from magallan.domain.parsing import detect_language
 from magallan.domain.tokenization import compute_file_hash
 from magallan.errors import MagallanError
@@ -35,6 +40,51 @@ class SyncContext:
     clock: Callable[[], datetime]
 
 
+def _sync_control_file_rescan(ctx: SyncContext, resolved_root: Path) -> tuple[tuple[str, ...], int]:
+    candidates = SafeWorkspaceScanner(resolved_root, settings=ctx.settings).scan().candidates
+    keep_set = {cand.relative_path for cand in candidates}
+    deleted = sum(
+        1
+        for tracked in ctx.store.list_indexed_files()
+        if tracked not in keep_set and ctx.store.delete_file(tracked)
+    )
+    return tuple(sorted(keep_set)), deleted
+
+
+def _expand_batch_targets(
+    ctx: SyncContext,
+    raw_paths: Sequence[str],
+) -> tuple[tuple[str, ...], int]:
+    resolved_root = ctx.workspace_root.resolve()
+    normalized = [
+        raw.replace("\\", "/").strip("/")
+        for raw in raw_paths
+        if raw.strip() and not is_transient_editor_temp_path(raw)
+    ]
+    if any(is_watch_control_path(p) for p in normalized):
+        return _sync_control_file_rescan(ctx, resolved_root)
+    watchable = list(filter_watchable_paths(resolved_root, normalized))
+    extra: list[str] = []
+    deleted = 0
+    for raw_rel in [p for p in normalized if p not in watchable]:
+        abs_item = (resolved_root / raw_rel).resolve(strict=False)
+        if not abs_item.is_relative_to(resolved_root):
+            continue
+        prefix = f"{raw_rel}/"
+        if abs_item.is_dir():
+            candidates = (
+                SafeWorkspaceScanner(resolved_root, settings=ctx.settings).scan().candidates
+            )
+            extra.extend(c.relative_path for c in candidates if c.relative_path.startswith(prefix))
+        elif not abs_item.exists():
+            deleted += sum(
+                1
+                for tracked in ctx.store.list_indexed_files()
+                if tracked.startswith(prefix) and ctx.store.delete_file(tracked)
+            )
+    return tuple(dict.fromkeys([*watchable, *extra])), deleted
+
+
 def sync_changed_workspace_paths(
     ctx: SyncContext,
     raw_paths: Sequence[str],
@@ -43,10 +93,10 @@ def sync_changed_workspace_paths(
 ) -> IncrementalSyncResult:
     """Incrementally sync modified, added, and deleted paths in sub-second batches."""
     ctx.store.bootstrap()
-    filtered = filter_watchable_paths(ctx.workspace_root, raw_paths)
-    if not filtered:
+    filtered, pre_deleted = _expand_batch_targets(ctx, raw_paths)
+    if not filtered and pre_deleted == 0:
         return IncrementalSyncResult()
-    parsed, skipped, deleted, failed = 0, 0, 0, 0
+    parsed, skipped, deleted, failed = 0, 0, pre_deleted, 0
     diagnostics: list[str] = []
     pending_embed: list[SymbolChunk] = []
     for rel_path in filtered:
