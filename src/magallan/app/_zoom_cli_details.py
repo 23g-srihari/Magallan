@@ -223,4 +223,69 @@ def run_impact_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
     )
 
 
-__all__ = ["resolve_symbol_target", "run_impact_cli", "run_outline_cli"]
+def run_show_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
+    """Execute Zoom 5 exact full symbol source view from a symbol name or prompt."""
+    query_text = options.target_or_query.strip()
+    if not query_text:
+        return ZoomCliOutcome(
+            status=ZoomCliStatus.NOT_FOUND,
+            command="show",
+            workspace_root=str(options.workspace_root),
+            storage_mode="local" if options.use_local else "global",
+            message='Pass a symbol name or prompt, e.g. magallan show "AuthService.login".',
+        )
+    budget = clamp_mcp_max_tokens(options.max_tokens)
+    with open_readonly_zoom("show", options) as (guard_outcome, ctx):
+        if guard_outcome is not None:
+            return guard_outcome
+        resolved, settings_ro, health, meta = ctx
+        if health.total_files == 0:
+            return _stub_zoom(
+                ZoomCliStatus.EMPTY,
+                "show",
+                meta,
+                "No indexed files found in this workspace.",
+                query=query_text,
+            )
+        store = SqliteIndexStore(resolved, settings=settings_ro)
+        try:
+            cleaned_file = query_text.replace("\\", "/").lstrip("./").strip("/")
+            if cleaned_file in store.list_indexed_files():
+                return _stub_zoom(
+                    ZoomCliStatus.NOT_FOUND,
+                    "show",
+                    meta,
+                    f"'{cleaned_file}' is a file — use 'magallan outline {cleaned_file}'.",
+                    query=query_text,
+                )
+            zoom_reader = SqliteZoomReader(resolved, settings=settings_ro)
+            svc = ContextZoomService(store, zoom_reader, TiktokenCounter(), settings=settings_ro)
+            symbol_target = resolve_symbol_target(query_text, store, zoom_reader)
+            rendered = (
+                svc.symbol(symbol_target, max_tokens=budget) if symbol_target is not None else None
+            )
+        finally:
+            store.close()
+    if rendered is None or not rendered.found:
+        return _stub_zoom(
+            ZoomCliStatus.NOT_FOUND,
+            "show",
+            meta,
+            f"No matching indexed symbol found for '{query_text}'.",
+            query=query_text,
+        )
+    return ZoomCliOutcome(
+        status=ZoomCliStatus.OK,
+        command="show",
+        workspace_root=meta[0],
+        storage_mode=meta[1],
+        query=query_text,
+        rendered_text=rendered.rendered_text,
+        token_count=rendered.total_tokens,
+        item_count=1,
+        truncated=rendered.omitted_count > 0,
+        message=f"Symbol source rendered for '{symbol_target}'.",
+    )
+
+
+__all__ = ["resolve_symbol_target", "run_impact_cli", "run_outline_cli", "run_show_cli"]

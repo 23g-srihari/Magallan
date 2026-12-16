@@ -63,7 +63,7 @@ ZOOM_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "magallan show <name_or_prompt>",
         "magallan show charge_card",
         options=COMMON_ZOOM_OPTS,
-        status="step-8.3",
+        status="ready",
     ),
     CliCommandSpec(
         "search",
