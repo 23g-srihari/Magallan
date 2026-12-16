@@ -201,4 +201,4 @@ def test_cli_detail_version_and_typo_recovery() -> None:
 
     planned_out, planned_err = io.StringIO(), io.StringIO()
     assert run_cli(["doctor"], stdout=planned_out, stderr=planned_err) == 2
-    assert "planned next" in planned_err.getvalue()
+    assert "Unknown or unavailable command 'magallan doctor'" in planned_err.getvalue()

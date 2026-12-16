@@ -282,7 +282,7 @@ HEALTH_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
             OPT_LOCAL,
             OPT_JSON,
         ),
-        status="next",
+        status="ready",
     ),
     CliCommandSpec(
         "doctor",

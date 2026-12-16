@@ -109,6 +109,40 @@ class RemoveCommandOutcome(MagallanContract):
     message: str = ""
 
 
+class StatusCliState(StrEnum):
+    """Structured health and progress state returned by magallan status."""
+
+    HEALTHY = "healthy"
+    RUNNING = "running"
+    PAUSED = "paused"
+    INTERRUPTED = "interrupted"
+    FAILED = "failed"
+    CORRUPT_DB = "corrupt-db"
+    NOT_INDEXED = "not-indexed"
+
+
+class StatusCommandOutcome(MagallanContract):
+    """Read-only workspace index health and live progress returned by magallan status."""
+
+    state: StatusCliState
+    workspace_root: str
+    storage_mode: str
+    db_path: str
+    mode: str = "none"
+    indexed_files: int = Field(default=0, strict=True, ge=0)
+    total_files: int = Field(default=0, strict=True, ge=0)
+    progress_pct: float = Field(default=0.0, strict=True, ge=0.0)
+    ai_ready_pct: float = Field(default=0.0, strict=True, ge=0.0)
+    db_size_bytes: int = Field(default=0, strict=True, ge=0)
+    has_backup: bool = False
+    backup_valid: bool = False
+    active_pid: int | None = None
+    last_synced_at: str = ""
+    stopped_at: str = ""
+    stop_reason: str = ""
+    message: str = ""
+
+
 __all__ = [
     "BackupCliStatus",
     "BackupCommandOutcome",
@@ -118,4 +152,6 @@ __all__ = [
     "RemoveCommandOutcome",
     "RestoreCliStatus",
     "RestoreCommandOutcome",
+    "StatusCliState",
+    "StatusCommandOutcome",
 ]

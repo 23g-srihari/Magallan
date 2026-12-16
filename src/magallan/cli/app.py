@@ -26,6 +26,7 @@ from magallan.cli._rebuild_cmd import handle_rebuild_command
 from magallan.cli._remove_cmd import handle_remove_command
 from magallan.cli._restore_cmd import handle_restore_command
 from magallan.cli._resume_cmd import handle_resume_command
+from magallan.cli._status_cmd import handle_status_command
 from magallan.cli._sync_cmd import handle_sync_command
 from magallan.cli._uninit_cmd import handle_uninit_command
 from magallan.cli._watch_cmd import handle_watch_command
@@ -293,6 +294,7 @@ _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     "restore": lambda args, io_ctx: handle_restore_command(
         args, io_ctx.out, io_ctx.err, io_ctx.inp
     ),
+    "status": lambda args, io_ctx: handle_status_command(args, io_ctx.out, io_ctx.err),
     "serve": _handle_serve,
 }
 
@@ -315,10 +317,7 @@ def _dispatch_cli(args_list: list[str], io_ctx: _CliIo) -> int:
     spec = COMMANDS_BY_NAME.get(cmd)
     if spec is not None:
         print(
-            f"'magallan {spec.name}' ({spec.status}) is planned next. "
-            f"Currently available: help, version, init, uninit, workspaces, prune, remove, config, "
-            "index, sync, watch, pause, resume, rebuild, compact, backup, restore. "
-            "Run 'magallan help'.",
+            f"Unknown or unavailable command 'magallan {spec.name}'. Run 'magallan help'.",
             file=io_ctx.err,
         )
         return 2

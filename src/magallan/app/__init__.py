@@ -26,6 +26,7 @@ from magallan.app.rebuild_command import (
 from magallan.app.remove_command import RemoveCommandOptions, remove_workspace_indexes
 from magallan.app.restore_command import RestoreCommandOptions, restore_workspace
 from magallan.app.resume_command import ResumeCommandOptions, resume_workspace
+from magallan.app.status_command import StatusCommandOptions, get_workspace_status
 from magallan.app.sync_command import SyncCommandOptions, sync_workspace
 from magallan.app.watch_command import WatchCommandOptions, watch_workspace
 
@@ -44,6 +45,7 @@ __all__ = [
     "RemoveCommandOptions",
     "RestoreCommandOptions",
     "ResumeCommandOptions",
+    "StatusCommandOptions",
     "SyncCommandOptions",
     "WatchCommandOptions",
     "backup_workspace",
@@ -51,6 +53,7 @@ __all__ = [
     "delete_workspace_backup",
     "execute_workspace_index",
     "execute_workspace_rebuild",
+    "get_workspace_status",
     "pause_workspace",
     "plan_workspace_index",
     "plan_workspace_rebuild",

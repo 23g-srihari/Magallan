@@ -9,6 +9,8 @@ from magallan.domain.indexing.care_outcomes import (
     RemoveCommandOutcome,
     RestoreCliStatus,
     RestoreCommandOutcome,
+    StatusCliState,
+    StatusCommandOutcome,
 )
 from magallan.domain.indexing.checkpoint import (
     CheckpointStatus,
@@ -198,6 +200,8 @@ __all__ = [
     "ResumeCommandOutcome",
     "ScannedFileCandidate",
     "SsdGuardResult",
+    "StatusCliState",
+    "StatusCommandOutcome",
     "StoredSymbolSnapshot",
     "SymbolLinePatch",
     "SyncCliStatus",
