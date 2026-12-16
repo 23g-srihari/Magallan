@@ -23,6 +23,7 @@ from magallan.cli._index_cmd import handle_index_command
 from magallan.cli._init_cmd import handle_init_command
 from magallan.cli._pause_cmd import handle_pause_command
 from magallan.cli._rebuild_cmd import handle_rebuild_command
+from magallan.cli._restore_cmd import handle_restore_command
 from magallan.cli._resume_cmd import handle_resume_command
 from magallan.cli._sync_cmd import handle_sync_command
 from magallan.cli._uninit_cmd import handle_uninit_command
@@ -287,6 +288,9 @@ _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     ),
     "compact": lambda args, io_ctx: handle_compact_command(args, io_ctx.out, io_ctx.err),
     "backup": lambda args, io_ctx: handle_backup_command(args, io_ctx.out, io_ctx.err, io_ctx.inp),
+    "restore": lambda args, io_ctx: handle_restore_command(
+        args, io_ctx.out, io_ctx.err, io_ctx.inp
+    ),
     "serve": _handle_serve,
 }
 
@@ -311,7 +315,7 @@ def _dispatch_cli(args_list: list[str], io_ctx: _CliIo) -> int:
         print(
             f"'magallan {spec.name}' ({spec.status}) is planned next. "
             f"Currently available: help, version, init, uninit, workspaces, prune, config, "
-            "index, sync, watch, pause, resume, rebuild, compact, backup, serve. "
+            "index, sync, watch, pause, resume, rebuild, compact, backup, restore, serve. "
             "Run 'magallan help'.",
             file=io_ctx.err,
         )

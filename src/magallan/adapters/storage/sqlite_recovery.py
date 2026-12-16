@@ -21,6 +21,7 @@ from magallan.adapters.storage.sqlite_fts import (
     sync_symbols_fts,
 )
 from magallan.adapters.storage.sqlite_health import (
+    inspect_db_readonly,
     resolve_settings_db_path,
     unlink_db_artifacts,
     validate_workspace_root,
@@ -243,3 +244,72 @@ def repair_sqlite_non_destructive(
             preserved_vectors=False,
             detail="Initialized fresh index database after unrecoverable state.",
         )
+
+
+def verify_backup_snapshot(
+    workspace_root: Path,
+    *,
+    settings: MagallanSettings | None = None,
+) -> bool:
+    """Return True when the workspace .bak snapshot exists and passes PRAGMA quick_check."""
+    effective = settings or load_settings()
+    bak_path = resolve_backup_path(workspace_root, effective)
+    return _verify_sqlite_file(bak_path, effective)
+
+
+def _check_restore_ssd(
+    bak_path: Path,
+    db_path: Path,
+    free_bytes_fn: Callable[[], int] | None,
+) -> None:
+    free_bytes = (
+        free_bytes_fn() if free_bytes_fn is not None else shutil.disk_usage(db_path.parent).free
+    )
+    ssd = check_ssd_free_space(
+        free_bytes, bak_path.stat().st_size, buffer_bytes=BACKUP_SSD_BUFFER_BYTES
+    )
+    if not ssd.allowed:
+        raise StorageError(ssd.reason, code="insufficient_disk_space", retryable=True)
+
+
+def recover_db_safely(
+    workspace_root: Path,
+    *,
+    settings: MagallanSettings | None = None,
+    free_bytes_fn: Callable[[], int] | None = None,
+) -> RecoveryResult | None:
+    """Try healthy check -> in-place FTS5/REINDEX repair -> .bak restore without wiping."""
+    effective = settings or load_settings()
+    root = validate_workspace_root(workspace_root)
+    db_path = resolve_settings_db_path(root, effective)
+    health = inspect_db_readonly(db_path, effective)
+    if health.is_healthy:
+        return RecoveryResult(
+            method=RecoveryMethod.HEALTHY,
+            preserved_vectors=True,
+            detail="Index database is already healthy.",
+        )
+    can_try_in_place = (
+        db_path.is_file()
+        and health.status_reason in REPAIRABLE_REASONS
+        and _rebuild_fts_preserving_vectors(db_path, effective)
+        and inspect_db_readonly(db_path, effective).is_healthy
+    )
+    if can_try_in_place:
+        return RecoveryResult(
+            method=RecoveryMethod.REPAIRED_IN_PLACE,
+            preserved_vectors=True,
+            detail="Repaired WAL, indexes, and FTS5 tables in place while keeping vectors.",
+        )
+    bak_path = resolve_backup_path(root, effective)
+    if _verify_sqlite_file(bak_path, effective):
+        _check_restore_ssd(bak_path, db_path, free_bytes_fn)
+        if restore_db_from_backup(root, settings=effective) and (
+            inspect_db_readonly(db_path, effective).is_healthy
+        ):
+            return RecoveryResult(
+                method=RecoveryMethod.RESTORED_BACKUP,
+                preserved_vectors=True,
+                detail="Restored healthy index database from verified .bak snapshot.",
+            )
+    return None

@@ -16,9 +16,11 @@ from magallan.adapters.storage.sqlite_compact import compact_sqlite_db, should_a
 from magallan.adapters.storage.sqlite_embedding_queue import SqliteEmbeddingQueue
 from magallan.adapters.storage.sqlite_recovery import (
     create_db_backup,
+    recover_db_safely,
     repair_sqlite_non_destructive,
     resolve_backup_path,
     restore_db_from_backup,
+    verify_backup_snapshot,
 )
 from magallan.adapters.storage.sqlite_store import SqliteIndexStore
 from magallan.adapters.storage.sqlite_vector_store import SqliteVectorIndex
@@ -40,10 +42,12 @@ __all__ = [
     "prune_stored_workspaces",
     "read_workspace_config_snapshot",
     "read_workspace_record",
+    "recover_db_safely",
     "repair_sqlite_non_destructive",
     "resolve_backup_path",
     "resolve_global_indexes_root",
     "resolve_workspace_storage_settings",
     "restore_db_from_backup",
     "should_auto_compact_db",
+    "verify_backup_snapshot",
 ]

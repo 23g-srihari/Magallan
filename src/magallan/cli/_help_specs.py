@@ -233,10 +233,19 @@ CORE_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         "Database Care",
         "restore",
         "Fix a damaged search index or restore from your .bak backup.",
-        "magallan restore [--workspace PATH] [--local]",
+        "magallan restore [--from-backup] [--yes] [--workspace PATH] [--local] [--json]",
         "magallan restore",
-        options=COMMON_REPO_OPTS,
-        status="next",
+        options=(
+            CliOptionSpec(
+                "--from-backup",
+                "Restore directly from the verified .bak snapshot even if index.db is healthy.",
+            ),
+            OPT_YES,
+            OPT_WORKSPACE,
+            OPT_LOCAL,
+            OPT_JSON,
+        ),
+        status="ready",
     ),
 )
 
