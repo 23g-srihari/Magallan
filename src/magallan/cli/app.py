@@ -31,6 +31,7 @@ from magallan.cli._status_cmd import handle_status_command
 from magallan.cli._sync_cmd import handle_sync_command
 from magallan.cli._uninit_cmd import handle_uninit_command
 from magallan.cli._watch_cmd import handle_watch_command
+from magallan.cli._zoom_cmd import handle_overview_command
 from magallan.cli.help_catalog import (
     COMMANDS_BY_NAME,
     render_cli_help,
@@ -297,6 +298,7 @@ _READY_HANDLERS: dict[str, Callable[[Sequence[str], _CliIo], int]] = {
     ),
     "status": lambda args, io_ctx: handle_status_command(args, io_ctx.out, io_ctx.err),
     "doctor": lambda args, io_ctx: handle_doctor_command(args, io_ctx.out, io_ctx.err),
+    "overview": lambda args, io_ctx: handle_overview_command(args, io_ctx.out, io_ctx.err),
     "serve": _handle_serve,
 }
 

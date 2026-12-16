@@ -16,7 +16,7 @@ ZOOM_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         'magallan overview ["prompt"] [--max-tokens N]',
         'magallan overview "what does this repo do"',
         options=COMMON_ZOOM_OPTS,
-        status="step-8.3",
+        status="ready",
     ),
     CliCommandSpec(
         "service",

@@ -1,6 +1,7 @@
 """Application orchestration services wiring Magallan ports and domain logic."""
 
 from magallan.app._mcp_root import resolve_safe_codebase_root
+from magallan.app._zoom_cli import ZoomCliOptions, ZoomCliOutcome, ZoomCliStatus, run_overview_cli
 from magallan.app.backup_command import (
     BackupCommandOptions,
     backup_workspace,
@@ -50,6 +51,9 @@ __all__ = [
     "StatusCommandOptions",
     "SyncCommandOptions",
     "WatchCommandOptions",
+    "ZoomCliOptions",
+    "ZoomCliOutcome",
+    "ZoomCliStatus",
     "backup_workspace",
     "compact_workspace",
     "delete_workspace_backup",
@@ -63,6 +67,7 @@ __all__ = [
     "resolve_safe_codebase_root",
     "restore_workspace",
     "resume_workspace",
+    "run_overview_cli",
     "run_workspace_doctor",
     "sync_workspace",
     "watch_workspace",

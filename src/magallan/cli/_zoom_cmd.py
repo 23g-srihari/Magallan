@@ -1,0 +1,71 @@
+"""CLI handlers for Code Exploration & Search Zoom commands."""
+
+import argparse
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import TextIO
+
+from magallan.app._zoom_cli import ZoomCliOptions, ZoomCliOutcome, ZoomCliStatus, run_overview_cli
+from magallan.cli._init_cmd import repo_label
+from magallan.errors import ConfigurationError
+
+_EXIT_CODE_BY_ZOOM_STATUS: dict[ZoomCliStatus, int] = {
+    ZoomCliStatus.OK: 0,
+    ZoomCliStatus.EMPTY: 0,
+    ZoomCliStatus.NOT_INDEXED: 2,
+    ZoomCliStatus.NOT_FOUND: 2,
+    ZoomCliStatus.CORRUPT_DB: 1,
+    ZoomCliStatus.FAILED: 1,
+}
+
+
+def _render_zoom_text(outcome: ZoomCliOutcome, out: TextIO, err: TextIO) -> int:
+    exit_code = _EXIT_CODE_BY_ZOOM_STATUS.get(outcome.status, 1)
+    if exit_code != 0 and outcome.status != ZoomCliStatus.NOT_INDEXED:
+        print(f"Error: {outcome.message}", file=err)
+        return exit_code
+    if outcome.status != ZoomCliStatus.OK:
+        repo_name = repo_label(outcome.workspace_root)
+        print(f"Magallan {outcome.command.title()} — {repo_name}", file=out)
+        print(f"  {outcome.message}", file=out)
+        return exit_code
+    print(outcome.rendered_text, file=out)
+    return 0
+
+
+def _run_zoom_cli_command(
+    prog: str,
+    args: Sequence[str],
+    runner: Callable[[ZoomCliOptions], ZoomCliOutcome],
+    streams: tuple[TextIO, TextIO],
+) -> int:
+    out, err = streams
+    parser = argparse.ArgumentParser(prog=prog)
+    parser.add_argument("target", nargs="*", default=[])
+    parser.add_argument("--workspace", default=".")
+    parser.add_argument("--local", action="store_true")
+    parser.add_argument("--max-tokens", type=int, default=None)
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    parsed = parser.parse_args(list(args))
+
+    query = " ".join(parsed.target).strip()
+    options = ZoomCliOptions(
+        workspace_root=Path(parsed.workspace),
+        target_or_query=query,
+        use_local=bool(parsed.local),
+        max_tokens=parsed.max_tokens,
+    )
+    try:
+        outcome = runner(options)
+    except ConfigurationError as exc:
+        print(f"Error: {exc}", file=err)
+        return 2
+    if parsed.as_json:
+        print(outcome.model_dump_json(indent=2), file=out)
+        return _EXIT_CODE_BY_ZOOM_STATUS.get(outcome.status, 1)
+    return _render_zoom_text(outcome, out, err)
+
+
+def handle_overview_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
+    """Execute magallan overview [QUERY] within strict token budget."""
+    return _run_zoom_cli_command("magallan overview", args, run_overview_cli, (out, err))
