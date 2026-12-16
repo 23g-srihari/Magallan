@@ -23,6 +23,7 @@ from magallan.app.rebuild_command import (
     execute_workspace_rebuild,
     plan_workspace_rebuild,
 )
+from magallan.app.remove_command import RemoveCommandOptions, remove_workspace_indexes
 from magallan.app.restore_command import RestoreCommandOptions, restore_workspace
 from magallan.app.resume_command import ResumeCommandOptions, resume_workspace
 from magallan.app.sync_command import SyncCommandOptions, sync_workspace
@@ -40,6 +41,7 @@ __all__ = [
     "McpWorkspaceRuntime",
     "PauseCommandOptions",
     "RebuildCommandOptions",
+    "RemoveCommandOptions",
     "RestoreCommandOptions",
     "ResumeCommandOptions",
     "SyncCommandOptions",
@@ -52,6 +54,7 @@ __all__ = [
     "pause_workspace",
     "plan_workspace_index",
     "plan_workspace_rebuild",
+    "remove_workspace_indexes",
     "resolve_safe_codebase_root",
     "restore_workspace",
     "resume_workspace",

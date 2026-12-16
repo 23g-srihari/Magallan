@@ -98,6 +98,26 @@ CORE_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
         status="ready",
     ),
     CliCommandSpec(
+        "remove",
+        "Setup & Workspaces",
+        "remove",
+        "Delete the stored index for this repo or all indexed repos.",
+        "magallan remove [--all] [--keep-backup] [--yes] [--workspace PATH] [--local] [--json]",
+        "magallan remove --yes",
+        options=(
+            CliOptionSpec("--all", "Delete all stored workspace indexes in AppData."),
+            CliOptionSpec(
+                "--keep-backup",
+                "Keep .bak snapshot on disk so you can restore later with 'magallan restore'.",
+            ),
+            OPT_YES,
+            OPT_WORKSPACE,
+            OPT_LOCAL,
+            OPT_JSON,
+        ),
+        status="ready",
+    ),
+    CliCommandSpec(
         "config",
         "Setup & Workspaces",
         "config",

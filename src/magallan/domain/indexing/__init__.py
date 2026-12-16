@@ -1,18 +1,22 @@
 """Pure indexing diff, ignore rules, scan contracts, and FTS5 query primitives."""
 
-from magallan.domain.indexing.checkpoint import (
+from magallan.domain.indexing.care_outcomes import (
     BackupCliStatus,
     BackupCommandOutcome,
-    CheckpointStatus,
     CompactCliStatus,
     CompactCommandOutcome,
+    RemoveCliStatus,
+    RemoveCommandOutcome,
+    RestoreCliStatus,
+    RestoreCommandOutcome,
+)
+from magallan.domain.indexing.checkpoint import (
+    CheckpointStatus,
     IndexingCheckpoint,
     PauseCliStatus,
     PauseCommandOutcome,
     RebuildCliStatus,
     RebuildCommandOutcome,
-    RestoreCliStatus,
-    RestoreCommandOutcome,
     ResumeCliStatus,
     ResumeCommandOutcome,
     complete_checkpoint,
@@ -186,6 +190,8 @@ __all__ = [
     "RebuildCommandOutcome",
     "RecoveryMethod",
     "RecoveryResult",
+    "RemoveCliStatus",
+    "RemoveCommandOutcome",
     "RestoreCliStatus",
     "RestoreCommandOutcome",
     "ResumeCliStatus",
