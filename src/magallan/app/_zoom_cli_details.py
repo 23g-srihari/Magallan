@@ -14,6 +14,7 @@ from magallan.app._zoom_cli import (
 )
 from magallan.app.context_zoom import ContextZoomService
 from magallan.domain.indexing import clamp_mcp_max_tokens
+from magallan.domain.zoom import ZoomDirection
 
 
 def _resolve_outline_file(
@@ -107,4 +108,119 @@ def run_outline_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
     )
 
 
-__all__ = ["run_outline_cli"]
+_DIRECTION_ALIASES: dict[str, ZoomDirection] = {
+    "both": ZoomDirection.BOTH,
+    "deps": ZoomDirection.OUTGOING,
+    "outgoing": ZoomDirection.OUTGOING,
+    "incoming": ZoomDirection.INCOMING,
+    "impact": ZoomDirection.IMPACT,
+}
+
+
+def resolve_symbol_target(
+    raw_query: str,
+    store: SqliteIndexStore,
+    zoom_reader: SqliteZoomReader,
+) -> str | None:
+    """Resolve an exact symbol name or natural-language prompt to an indexed symbol."""
+    cleaned = raw_query.strip()
+    if not cleaned:
+        return None
+    if zoom_reader.lookup_symbols(cleaned, limit=5):
+        return cleaned
+    tokens = [
+        part.strip("`'\".,?!()")
+        for part in cleaned.split()
+        if len(part.strip("`'\".,?!()")) >= _MIN_QUERY_TERM_LEN
+    ]
+    for token in reversed(tokens):
+        if zoom_reader.lookup_symbols(token, limit=5):
+            return token
+    hits = store.find_code_locations(cleaned, limit=5)
+    for hit in hits:
+        syms = store.get_file_symbols(hit.file_path)
+        for sym in syms:
+            if any(tok.lower() in sym.name.lower() for tok in tokens):
+                return sym.qualified_name or sym.name
+        if syms:
+            return syms[0].qualified_name or syms[0].name
+    return None
+
+
+def run_impact_cli(options: ZoomCliOptions) -> ZoomCliOutcome:
+    """Execute Zoom 4 dependency/impact graph trace from a symbol name or prompt."""
+    query_text = options.target_or_query.strip()
+    if not query_text:
+        return ZoomCliOutcome(
+            status=ZoomCliStatus.NOT_FOUND,
+            command="impact",
+            workspace_root=str(options.workspace_root),
+            storage_mode="local" if options.use_local else "global",
+            message='Pass a symbol name or prompt, e.g. magallan impact "AuthService.login".',
+        )
+    zoom_dir = _DIRECTION_ALIASES.get(options.direction.strip().lower())
+    if zoom_dir is None:
+        return ZoomCliOutcome(
+            status=ZoomCliStatus.FAILED,
+            command="impact",
+            workspace_root=str(options.workspace_root),
+            storage_mode="local" if options.use_local else "global",
+            query=query_text,
+            message=(
+                f"Invalid --direction '{options.direction}'. "
+                "Use both, deps, impact, incoming, or outgoing."
+            ),
+        )
+    budget = clamp_mcp_max_tokens(options.max_tokens)
+    with open_readonly_zoom("impact", options) as (guard_outcome, ctx):
+        if guard_outcome is not None:
+            return guard_outcome
+        resolved, settings_ro, health, meta = ctx
+        if health.total_files == 0:
+            return _stub_zoom(
+                ZoomCliStatus.EMPTY,
+                "impact",
+                meta,
+                "No indexed files found in this workspace.",
+                query=query_text,
+            )
+        store = SqliteIndexStore(resolved, settings=settings_ro)
+        try:
+            zoom_reader = SqliteZoomReader(resolved, settings=settings_ro)
+            svc = ContextZoomService(store, zoom_reader, TiktokenCounter(), settings=settings_ro)
+            symbol_target = resolve_symbol_target(query_text, store, zoom_reader)
+            rendered = (
+                svc.trace(
+                    symbol_target,
+                    direction=zoom_dir,
+                    max_depth=max(1, min(3, options.depth)),
+                    max_tokens=budget,
+                )
+                if symbol_target is not None
+                else None
+            )
+        finally:
+            store.close()
+    if rendered is None or not rendered.found:
+        return _stub_zoom(
+            ZoomCliStatus.NOT_FOUND,
+            "impact",
+            meta,
+            f"No matching indexed symbol found for '{query_text}'.",
+            query=query_text,
+        )
+    return ZoomCliOutcome(
+        status=ZoomCliStatus.OK,
+        command="impact",
+        workspace_root=meta[0],
+        storage_mode=meta[1],
+        query=query_text,
+        rendered_text=rendered.rendered_text,
+        token_count=rendered.total_tokens,
+        item_count=1,
+        truncated=rendered.omitted_count > 0,
+        message=f"Dependency trace generated for '{symbol_target}'.",
+    )
+
+
+__all__ = ["resolve_symbol_target", "run_impact_cli", "run_outline_cli"]

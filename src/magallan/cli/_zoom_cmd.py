@@ -12,7 +12,7 @@ from magallan.app._zoom_cli import (
     run_overview_cli,
     run_service_cli,
 )
-from magallan.app._zoom_cli_details import run_outline_cli
+from magallan.app._zoom_cli_details import run_impact_cli, run_outline_cli
 from magallan.cli._init_cmd import repo_label
 from magallan.errors import ConfigurationError
 
@@ -45,6 +45,8 @@ def _run_zoom_cli_command(
     args: Sequence[str],
     runner: Callable[[ZoomCliOptions], ZoomCliOutcome],
     streams: tuple[TextIO, TextIO],
+    *,
+    with_graph_opts: bool = False,
 ) -> int:
     out, err = streams
     parser = argparse.ArgumentParser(prog=prog)
@@ -52,6 +54,9 @@ def _run_zoom_cli_command(
     parser.add_argument("--workspace", default=".")
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--max-tokens", type=int, default=None)
+    if with_graph_opts:
+        parser.add_argument("--direction", default="both")
+        parser.add_argument("--depth", type=int, default=2)
     parser.add_argument("--json", action="store_true", dest="as_json")
     parsed = parser.parse_args(list(args))
 
@@ -61,6 +66,8 @@ def _run_zoom_cli_command(
         target_or_query=query,
         use_local=bool(parsed.local),
         max_tokens=parsed.max_tokens,
+        direction=getattr(parsed, "direction", "both"),
+        depth=getattr(parsed, "depth", 2),
     )
     try:
         outcome = runner(options)
@@ -88,8 +95,16 @@ def handle_outline_command(args: Sequence[str], out: TextIO, err: TextIO) -> int
     return _run_zoom_cli_command("magallan outline", args, run_outline_cli, (out, err))
 
 
+def handle_impact_command(args: Sequence[str], out: TextIO, err: TextIO) -> int:
+    """Execute magallan impact <target_or_prompt> within strict token budget."""
+    return _run_zoom_cli_command(
+        "magallan impact", args, run_impact_cli, (out, err), with_graph_opts=True
+    )
+
+
 ZOOM_COMMAND_HANDLERS: dict[str, Callable[[Sequence[str], TextIO, TextIO], int]] = {
     "overview": handle_overview_command,
     "service": handle_service_command,
     "outline": handle_outline_command,
+    "impact": handle_impact_command,
 }

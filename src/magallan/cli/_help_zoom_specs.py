@@ -53,7 +53,7 @@ ZOOM_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
             CliOptionSpec("--depth N", "Graph depth between 1 and 3 (default 2)."),
             *COMMON_ZOOM_OPTS,
         ),
-        status="step-8.3",
+        status="ready",
     ),
     CliCommandSpec(
         "show",
@@ -79,7 +79,7 @@ ZOOM_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
             OPT_LIMIT,
             *COMMON_ZOOM_OPTS,
         ),
-        status="step-8.3",
+        status="ready",
     ),
     CliCommandSpec(
         "where",
@@ -104,6 +104,6 @@ ZOOM_CLI_COMMANDS: tuple[CliCommandSpec, ...] = (
             ),
             *COMMON_ZOOM_OPTS,
         ),
-        status="step-8.3",
+        status="ready",
     ),
 )

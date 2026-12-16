@@ -41,6 +41,8 @@ class ZoomCliOptions:
     target_or_query: str = ""
     use_local: bool = False
     max_tokens: int | None = None
+    direction: str = "both"
+    depth: int = 2
     data_dir_override: Path | None = None
     home_dir: Path | None = None
 
