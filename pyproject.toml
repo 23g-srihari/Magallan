@@ -1,11 +1,37 @@
 [build-system]
-requires = ["setuptools>=75.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "magallan-mcp"
 version = "0.1.0"
 description = "Zero-setup, ultra-fast local code indexer and token-packing MCP server."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Magallan Contributors" }]
+keywords = [
+    "mcp",
+    "code-indexer",
+    "tree-sitter",
+    "semantic-search",
+    "sqlite-vec",
+    "ai-coding",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Build Tools",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
 requires-python = ">=3.11"
 dependencies = [
     "fastembed>=0.9.1,<1.0.0",
@@ -20,9 +46,12 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "build>=1.2.2",
     "mypy>=1.14.0",
     "pytest>=8.3.0",
     "ruff>=0.8.0",
+    "setuptools>=77.0.3",
+    "twine>=6.0.0",
 ]
 
 [project.scripts]
