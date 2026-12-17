@@ -13,7 +13,7 @@
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white" />
   <img alt="118 Languages" src="https://img.shields.io/badge/languages-118-0EA5E9" />
   <img alt="100% Local" src="https://img.shields.io/badge/privacy-100%25%20local%20%26%20offline-10B981" />
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-6366F1" />
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-6366F1" /></a>
 </p>
 
 ---
@@ -78,6 +78,8 @@ flowchart LR
 
 ## Installation
 
+### 1. Python (Available Now)
+
 Install globally as a clean CLI tool (recommended), or into a Python environment:
 
 ```bash
@@ -91,25 +93,43 @@ pipx install magallan-mcp
 pip install magallan-mcp
 ```
 
-### Install from Source (For Local Development)
+### 2. npm (Node.js / `npx`)
 
 ```bash
+# Install globally
+npm install -g magallan-mcp
+
+# Or run directly with npx
+npx magallan-mcp init
+```
+
+### 3. 1-Click IDE Extensions
+
+Install **Magallan** directly from your editor's marketplace, or run `magallan init` in any project to auto-connect your editor:
+
+- **VS Code** — Visual Studio Marketplace (*search `Magallan`*)
+- **Cursor, Windsurf & Antigravity** — Open VSX Registry (*search `Magallan`*)
+- **Zed** — Zed Extension Registry (*search `Magallan`*)
+- **Claude Code** — Plugin / MCP integration
+
+### 4. For Developers: Install from Source & Run Locally
+
+```bash
+# 1. Open the cloned repository folder, create & activate a virtual environment
 python -m venv .venv
 # Windows:
 .venv\Scripts\activate
 # macOS / Linux:
 source .venv/bin/activate
 
+# 2. Install Magallan in editable mode with dev tools (ruff, mypy, pytest)
 pip install -e ".[dev]"
-```
 
-Check that everything installed cleanly:
-
-```bash
+# 3. Verify and run locally
 magallan version
+magallan doctor
+magallan help
 ```
-
-> **Coming up next:** `npm install` support and 1-click IDE extensions (VS Code, Open VSX for Cursor / Windsurf / Antigravity, Zed, and Claude Code) will be added here once published.
 
 ---
 
