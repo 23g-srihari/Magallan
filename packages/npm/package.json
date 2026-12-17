@@ -1,0 +1,30 @@
+{
+  "name": "magallan-mcp",
+  "version": "0.1.0",
+  "description": "Zero-setup, 100% local code indexer and token-packing MCP server across 118 languages.",
+  "license": "MIT",
+  "author": "Magallan Contributors",
+  "keywords": [
+    "mcp",
+    "code-indexer",
+    "tree-sitter",
+    "semantic-search",
+    "sqlite-vec",
+    "ai-coding",
+    "cli"
+  ],
+  "bin": {
+    "magallan": "bin/magallan.js",
+    "magallan-mcp": "bin/magallan.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "preferUnplugged": true
+}
