@@ -6,9 +6,9 @@ const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 
 const MIN_PYTHON_MINOR = 11;
-const LOCK_STALE_MS = 5 * 60 * 1000;
-const LOCK_WAIT_MS = 60 * 1000;
-const LOCK_POLL_MS = 200;
+const LOCK_STALE_MS = 10 * 60 * 1000;
+const LOCK_WAIT_MS = 5 * 60 * 1000;
+const LOCK_POLL_MS = 250;
 
 function resolveRuntimeDir(options = {}) {
   const platform = options.platform || process.platform;
@@ -175,9 +175,10 @@ function sleepSync(ms) {
   Atomics.wait(shared, 0, 0, ms);
 }
 
-function withRuntimeLock(lockDir, callback) {
+function withRuntimeLock(lockDir, callback, stderr = process.stderr) {
   fs.mkdirSync(path.dirname(lockDir), { recursive: true });
   const deadline = Date.now() + LOCK_WAIT_MS;
+  let notifiedWait = false;
   while (true) {
     try {
       fs.mkdirSync(lockDir);
@@ -197,6 +198,10 @@ function withRuntimeLock(lockDir, callback) {
       }
       if (Date.now() >= deadline) {
         throw new Error("Timed out waiting for another Magallan runtime setup to finish.");
+      }
+      if (!notifiedWait && stderr) {
+        notifiedWait = true;
+        stderr.write("[magallan-mcp] Waiting for active runtime setup to finish...\n");
       }
       sleepSync(LOCK_POLL_MS);
     }
@@ -242,31 +247,35 @@ function ensureManagedMagallan(options) {
     return binPath;
   }
 
-  return withRuntimeLock(path.join(runtimeDir, ".install.lock"), () => {
-    const updatedSpec = fs.existsSync(markerPath)
-      ? fs.readFileSync(markerPath, "utf8").trim()
-      : "";
-    if (isExecutableFile(binPath, platform) && updatedSpec === packageSpec) {
+  return withRuntimeLock(
+    path.join(runtimeDir, ".install.lock"),
+    () => {
+      const updatedSpec = fs.existsSync(markerPath)
+        ? fs.readFileSync(markerPath, "utf8").trim()
+        : "";
+      if (isExecutableFile(binPath, platform) && updatedSpec === packageSpec) {
+        return binPath;
+      }
+      const python = findPython311({ env, platform, spawnSyncFn });
+      if (!python) {
+        stderr.write(formatMissingPythonMessage(platform));
+        return null;
+      }
+      stderr.write(`[magallan-mcp] Preparing isolated runtime (${packageSpec})...\n`);
+      if (!isExecutableFile(pyPath, platform)) {
+        runBootstrapStep(python.command, [...python.args, "-m", "venv", venvDir], env, spawnSyncFn);
+      }
+      runBootstrapStep(
+        pyPath,
+        ["-m", "pip", "install", "--quiet", "--upgrade", packageSpec],
+        env,
+        spawnSyncFn
+      );
+      fs.writeFileSync(markerPath, `${packageSpec}\n`, "utf8");
       return binPath;
-    }
-    const python = findPython311({ env, platform, spawnSyncFn });
-    if (!python) {
-      stderr.write(formatMissingPythonMessage(platform));
-      return null;
-    }
-    stderr.write(`[magallan-mcp] Preparing isolated runtime (${packageSpec})...\n`);
-    if (!isExecutableFile(pyPath, platform)) {
-      runBootstrapStep(python.command, [...python.args, "-m", "venv", venvDir], env, spawnSyncFn);
-    }
-    runBootstrapStep(
-      pyPath,
-      ["-m", "pip", "install", "--quiet", "--upgrade", packageSpec],
-      env,
-      spawnSyncFn
-    );
-    fs.writeFileSync(markerPath, `${packageSpec}\n`, "utf8");
-    return binPath;
-  });
+    },
+    stderr
+  );
 }
 
 function resolveMagallanExecutable(options) {

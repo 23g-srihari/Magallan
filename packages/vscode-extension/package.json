@@ -1,0 +1,185 @@
+{
+  "name": "magallan-mcp",
+  "displayName": "Magallan — Local AI Code Map & MCP",
+  "description": "Zero-setup, 100% local code indexer and token-packing MCP server across 118 languages for VS Code, Cursor, Windsurf, and Antigravity.",
+  "version": "0.1.0",
+  "publisher": "magallan",
+  "license": "MIT",
+  "icon": "resources/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/23g-srihari/Magallan.git"
+  },
+  "homepage": "https://github.com/23g-srihari/Magallan#readme",
+  "bugs": {
+    "url": "https://github.com/23g-srihari/Magallan/issues"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "AI",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "mcp",
+    "ai-coding",
+    "code-search",
+    "tree-sitter",
+    "semantic-search",
+    "cursor",
+    "windsurf",
+    "antigravity"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:magallan.sidebar"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "magallan",
+          "title": "Magallan",
+          "icon": "resources/magallan-activity-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "magallan": [
+        {
+          "id": "magallan.sidebar",
+          "name": "Code Map & Status",
+          "icon": "resources/magallan-activity-icon.svg"
+        }
+      ]
+    },
+    "commands": [
+      { "command": "magallan.openMenu", "title": "Magallan: Quick Actions Menu", "icon": "$(compass)" },
+      { "command": "magallan.refresh", "title": "Magallan: Refresh Status", "icon": "$(refresh)" },
+      { "command": "magallan.showStatus", "title": "Magallan: Show Full Status", "icon": "$(pulse)" },
+      { "command": "magallan.runDoctor", "title": "Magallan: Run Health Check (Doctor)", "icon": "$(heart)" },
+      { "command": "magallan.initMcp", "title": "Magallan: Connect AI Editor MCP (init)", "icon": "$(plug)" },
+      { "command": "magallan.uninitMcp", "title": "Magallan: Disconnect AI Editor MCP (uninit)", "icon": "$(debug-disconnect)" },
+      { "command": "magallan.listWorkspaces", "title": "Magallan: List Indexed Workspaces", "icon": "$(list-tree)" },
+      { "command": "magallan.showConfig", "title": "Magallan: Show Storage Config & Hardware", "icon": "$(gear)" },
+      { "command": "magallan.pruneWorkspaces", "title": "Magallan: Prune Deleted Workspaces", "icon": "$(clear-all)" },
+      { "command": "magallan.removeIndex", "title": "Magallan: Remove Stored Index", "icon": "$(trash)" },
+      { "command": "magallan.indexWorkspace", "title": "Magallan: Index Workspace (Fast / Smart)", "icon": "$(play)" },
+      { "command": "magallan.syncWorkspace", "title": "Magallan: Sync Changes Now", "icon": "$(sync)" },
+      { "command": "magallan.toggleWatch", "title": "Magallan: Start / Stop Live Watch", "icon": "$(eye)" },
+      { "command": "magallan.pauseIndexing", "title": "Magallan: Pause Indexing", "icon": "$(debug-pause)" },
+      { "command": "magallan.resumeIndexing", "title": "Magallan: Resume Indexing", "icon": "$(debug-continue)" },
+      { "command": "magallan.rebuildIndex", "title": "Magallan: Rebuild Index From Scratch", "icon": "$(tools)" },
+      { "command": "magallan.compactIndex", "title": "Magallan: Compact Index DB", "icon": "$(archive)" },
+      { "command": "magallan.backupIndex", "title": "Magallan: Backup Index (.bak)", "icon": "$(shield)" },
+      { "command": "magallan.restoreIndex", "title": "Magallan: Restore / Repair Index", "icon": "$(history)" },
+      { "command": "magallan.searchZoom", "title": "Magallan: Ask Anything ($0.00 Auto-Router)", "icon": "$(comment-discussion)" },
+      { "command": "magallan.repoOverview", "title": "Magallan: Zoom 1 — Repo Overview", "icon": "$(map)" },
+      { "command": "magallan.serviceZoom", "title": "Magallan: Zoom 2 — Service / Folder Overview", "icon": "$(folder-opened)" },
+      { "command": "magallan.outlineZoom", "title": "Magallan: Zoom 3 — File Outline (Skeleton)", "icon": "$(list-flat)" },
+      { "command": "magallan.impactZoom", "title": "Magallan: Zoom 4 — Impact & Callers", "icon": "$(references)" },
+      { "command": "magallan.showZoom", "title": "Magallan: Zoom 5 — Show Exact Symbol", "icon": "$(symbol-method)" },
+      { "command": "magallan.searchCodeZoom", "title": "Magallan: Zoom 6 — Search Code", "icon": "$(search)" },
+      { "command": "magallan.whereZoom", "title": "Magallan: Zoom 7 — Where (Exact file:line)", "icon": "$(location)" },
+      { "command": "magallan.changesZoom", "title": "Magallan: Zoom 8 — Recent Git Changes", "icon": "$(git-commit)" },
+      { "command": "magallan.setupRuntime", "title": "Magallan: Auto-Setup Local Runtime", "icon": "$(cloud-download)" }
+    ],
+    "languageModelTools": [
+      {
+        "name": "magallan_index",
+        "toolReferenceName": "magallan_index",
+        "displayName": "Magallan: Index Workspace",
+        "modelDescription": "Index or re-index the active codebase with Magallan (fast or smart local AI mode) and connect AI Editor MCP.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["fast", "smart"],
+              "description": "Indexing mode: 'fast' (instant structural/FTS, default) or 'smart' (adds local AI vectors)."
+            }
+          }
+        }
+      },
+      {
+        "name": "magallan_status",
+        "toolReferenceName": "magallan_status",
+        "displayName": "Magallan: Index Status",
+        "modelDescription": "Check Magallan index health, mode, indexed file counts, backup state, and any low-SSD or pause alerts.",
+        "canBeReferencedInPrompt": true
+      },
+      {
+        "name": "magallan_doctor",
+        "toolReferenceName": "magallan_doctor",
+        "displayName": "Magallan: Doctor Health Check",
+        "modelDescription": "Run Magallan diagnostics across DB health, SSD space, RAM/CPU/GPU, 118 parsers, Smart AI cache, and editor MCP connections.",
+        "canBeReferencedInPrompt": true
+      },
+      {
+        "name": "magallan_query",
+        "toolReferenceName": "magallan_query",
+        "displayName": "Magallan: Code Map Query (Zoom 1-8)",
+        "modelDescription": "Explore or search the indexed codebase across 118 languages using Zoom commands or plain English (overview, outline, impact, show, where, search, changes).",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Question, symbol name, or path (e.g. 'who calls verify_token', 'outline src/app.py', 'what changed recently')."
+            }
+          },
+          "required": ["query"]
+        }
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "magallan.indexWorkspace",
+          "when": "view == magallan.sidebar",
+          "group": "navigation@1"
+        },
+        {
+          "command": "magallan.toggleWatch",
+          "when": "view == magallan.sidebar",
+          "group": "navigation@2"
+        },
+        {
+          "command": "magallan.refresh",
+          "when": "view == magallan.sidebar",
+          "group": "navigation@3"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Magallan",
+      "properties": {
+        "magallan.executablePath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional custom path to the magallan executable (leave empty for automatic discovery)."
+        },
+        "magallan.useLocalStorage": {
+          "type": "boolean",
+          "default": false,
+          "description": "Store .magallan/index.db inside the repository instead of global OS AppData."
+        },
+        "magallan.autoWatchOnOpen": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically start live file watching for already-indexed workspaces on startup."
+        },
+        "magallan.promptUnindexedWorkspace": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a gentle one-time notification when opening an unindexed codebase."
+        }
+      }
+    }
+  }
+}

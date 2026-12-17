@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="128" height="128" fill="none">
+  <g transform="translate(256 256) rotate(-45)" fill="currentColor">
+    <path d="M -123 -14 L -123 -123 L 104 -123 L 104 -112 L 80 -112 L 80 -103 L 123 -103 L 123 -14 L 91 -22 L 91 -83 L 110 -83 L 110 -91 L -91 -91 L -91 -22 Z" />
+    <path transform="rotate(180)" d="M -123 -14 L -123 -123 L 104 -123 L 104 -112 L 80 -112 L 80 -103 L 123 -103 L 123 -14 L 91 -22 L 91 -83 L 110 -83 L 110 -91 L -91 -91 L -91 -22 Z" />
+    <polygon points="-134,0 0,-32 134,0 0,32" />
+  </g>
+</svg>
