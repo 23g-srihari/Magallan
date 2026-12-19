@@ -108,8 +108,6 @@ npx magallan-mcp init
 Install **Magallan** directly from your editor's marketplace, or run `magallan init` in any project to auto-connect your editor:
 
 - **VS Code** — Visual Studio Marketplace (*search `Magallan`*)
-- **Cursor, Windsurf, Antigravity, Kiro & Trae** — Open VSX Registry (*search `Magallan`*)
-- **Zed** — Zed Extension Registry (*search `Magallan`*)
 - **Claude Code** — Plugin / MCP marketplace:
   ```bash
   claude plugin marketplace add 23g-srihari/Magallan
@@ -294,12 +292,12 @@ Under the hood, `magallan serve` runs a stdio **FastMCP** server with **7 focuse
 
 ### How to Trigger & Use Magallan in Any IDE or AI Agent
 
-1. **One-time workspace setup:** Run `magallan init` and `magallan index` inside your repo (or install the 1-click Magallan extension inside VS Code / Cursor / Windsurf / Antigravity / Kiro / Trae / Zed / Claude Code).
+1. **One-time workspace setup:** Run `magallan init` and `magallan index` inside your repo (or install the 1-click Magallan extension inside VS Code / Claude Code).
 2. **Verify connection anytime:** Run `magallan doctor` and confirm `Editor MCP` lists your connected tools.
 3. **Inside your AI editor/agent:**
    - **VS Code Copilot Chat:** Switch chat mode to **Agent**, ensure **Magallan** tools are toggled on (`#magallan_index`, `#magallan_query`, plus all 7 MCP tools), and ask normally (*"Index this repo"*, *"Who calls verify_token?"*, *"What changed recently?"*).
-   - **Cursor / Windsurf / Antigravity / Kiro / Trae:** Install the Magallan Open VSX extension (or run `magallan init` + reload window), then ask in Agent/Chat mode — rules and MCP are auto-loaded.
-   - **Zed:** Install the **Magallan** extension (or run `magallan init`), open the **Agent Panel**, and enable **Magallan** under Context Servers.
+   - **Cursor / Windsurf / Antigravity / Kiro / Trae:** Run `magallan init` and reload your editor window — rules and MCP are auto-loaded in Agent/Chat mode.
+   - **Zed:** Run `magallan init`, open the **Agent Panel**, and enable **Magallan** under Context Servers.
    - **Claude Code:** Run `claude plugin install magallan-mcp@magallan` (or `magallan init`), verify with `/mcp`, or run `/magallan-mcp:overview` & `/magallan-mcp:doctor`.
    - **OpenAI Codex (CLI & IDE):** Run `magallan init` (writes `[mcp_servers.magallan]` in `config.toml` + `AGENTS.md`), start Codex, and verify with `/mcp`.
    - **Gemini CLI, OpenCode & Claude Desktop:** Run `magallan init`, launch the tool inside your project, and ask naturally — the AI routes code queries straight to Magallan MCP.
