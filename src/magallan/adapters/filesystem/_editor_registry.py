@@ -68,6 +68,27 @@ PROJECT_MCP_CANDIDATES: tuple[tuple[str, str, str, McpTargetFormat, str], ...] =
         McpTargetFormat.MCP_SERVERS,
         ".gemini/settings.json",
     ),
+    (
+        "project-codex",
+        "Codex Workspace (.codex/config.toml)",
+        "Codex (workspace)",
+        McpTargetFormat.CODEX_TOML,
+        ".codex/config.toml",
+    ),
+    (
+        "project-kiro",
+        "Kiro Workspace (.kiro/settings/mcp.json)",
+        "Kiro (workspace)",
+        McpTargetFormat.MCP_SERVERS,
+        ".kiro/settings/mcp.json",
+    ),
+    (
+        "project-trae",
+        "Trae Workspace (.trae/mcp.json)",
+        "Trae (workspace)",
+        McpTargetFormat.MCP_SERVERS,
+        ".trae/mcp.json",
+    ),
 )
 
 GLOBAL_EDITOR_REGISTRY: tuple[GlobalEditorSpec, ...] = (
@@ -140,5 +161,29 @@ GLOBAL_EDITOR_REGISTRY: tuple[GlobalEditorSpec, ...] = (
         "opencode/opencode.json",
         McpTargetFormat.OPENCODE_MCP,
         "opencode",
+    ),
+    GlobalEditorSpec(
+        "global-codex",
+        "Codex",
+        "home",
+        ".codex/config.toml",
+        McpTargetFormat.CODEX_TOML,
+        ".codex",
+    ),
+    GlobalEditorSpec(
+        "global-kiro",
+        "Kiro",
+        "home",
+        ".kiro/settings/mcp.json",
+        McpTargetFormat.MCP_SERVERS,
+        ".kiro",
+    ),
+    GlobalEditorSpec(
+        "global-trae",
+        "Trae",
+        "home",
+        ".trae/mcp.json",
+        McpTargetFormat.MCP_SERVERS,
+        ".trae",
     ),
 )

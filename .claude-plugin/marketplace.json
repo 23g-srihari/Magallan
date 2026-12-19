@@ -1,0 +1,21 @@
+{
+  "name": "magallan",
+  "owner": {
+    "name": "Hari"
+  },
+  "plugins": [
+    {
+      "name": "magallan-mcp",
+      "source": "./packages/claude-plugin",
+      "description": "Zero-setup, 100% local code indexer and token-packing MCP server across 118 languages.",
+      "version": "0.1.1",
+      "keywords": [
+        "mcp",
+        "code-indexer",
+        "tree-sitter",
+        "semantic-search",
+        "sqlite-vec"
+      ]
+    }
+  ]
+}

@@ -14,10 +14,12 @@ from magallan.adapters.filesystem._editor_targets import (
 )
 from magallan.domain.indexing import (
     InitActionOutcome,
+    McpTargetFormat,
     McpTargetSpec,
     UninitPlanResult,
     infer_mcp_root_key,
     remove_magallan_mcp_json,
+    remove_magallan_mcp_toml,
     remove_magallan_rule_block,
 )
 from magallan.errors import ConfigurationError
@@ -79,12 +81,22 @@ def _apply_uninit_mcp_target(spec: McpTargetSpec, *, dry_run: bool) -> InitActio
     root_key = None if spec.scope in {"custom", "global"} else spec.root_key
     try:
         raw_text = target_path.read_text(encoding="utf-8")
-        updated_text, status = remove_magallan_mcp_json(
-            raw_text,
-            root_key=root_key,
-            config_label=spec.config_path,
-            delete_if_empty=delete_empty,
+        is_toml = (
+            spec.root_key == McpTargetFormat.CODEX_TOML or target_path.suffix.lower() == ".toml"
         )
+        if is_toml:
+            updated_text, status = remove_magallan_mcp_toml(
+                raw_text,
+                config_label=spec.config_path,
+                delete_if_empty=delete_empty,
+            )
+        else:
+            updated_text, status = remove_magallan_mcp_json(
+                raw_text,
+                root_key=root_key,
+                config_label=spec.config_path,
+                delete_if_empty=delete_empty,
+            )
         if status == "unchanged":
             return None
         if not dry_run:

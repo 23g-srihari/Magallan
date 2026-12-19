@@ -44,6 +44,8 @@ build/
 dist/
 *.egg-info/
 .eggs/
+target/
+*.vsix
 
 # Editors & OS Artifacts
 .vscode/

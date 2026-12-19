@@ -108,14 +108,20 @@ npx magallan-mcp init
 Install **Magallan** directly from your editor's marketplace, or run `magallan init` in any project to auto-connect your editor:
 
 - **VS Code** — Visual Studio Marketplace (*search `Magallan`*)
-- **Cursor, Windsurf & Antigravity** — Open VSX Registry (*search `Magallan`*)
+- **Cursor, Windsurf, Antigravity, Kiro & Trae** — Open VSX Registry (*search `Magallan`*)
 - **Zed** — Zed Extension Registry (*search `Magallan`*)
-- **Claude Code** — Plugin / MCP integration
+- **Claude Code** — Plugin / MCP marketplace:
+  ```bash
+  claude plugin marketplace add 23g-srihari/Magallan
+  claude plugin install magallan-mcp@magallan
+  ```
 
 ### 4. For Developers: Install from Source & Run Locally
 
 ```bash
-# 1. Open the cloned repository folder, create & activate a virtual environment
+# 1. Clone the repository, create & activate a virtual environment
+git clone https://github.com/23g-srihari/Magallan.git
+cd Magallan
 python -m venv .venv
 # Windows:
 .venv\Scripts\activate
@@ -266,22 +272,37 @@ Under the hood, `magallan serve` runs a stdio **FastMCP** server with **7 focuse
 
 ---
 
-## Supported AI Editors
+## Supported AI Editors & Agents
 
 `magallan init` automatically connects detected AI tools (pass `--project-only` to only touch files inside your repo, `--no-rules` to skip AI rule files, or `--print` to view/copy JSON manually):
 
-| Editor / Client | Project-Level Config | Global Config (Auto-Detected) |
+| Editor / Agent | Project-Level Config | Global Config (Auto-Detected) |
 |---|---|---|
 | **Antigravity** | `.agents/mcp_config.json` | `~/.gemini/antigravity/mcp_config.json` (or `~/.gemini/config/mcp_config.json`) |
-| **VS Code** | `.vscode/mcp.json` | Platform `Code/User/mcp.json` |
+| **VS Code (Copilot)** | `.vscode/mcp.json` | Platform `Code/User/mcp.json` |
 | **Cursor** | `.cursor/mcp.json` | `~/.cursor/mcp.json` |
 | **Windsurf** | `.mcp.json` | `~/.codeium/windsurf/mcp_config.json` |
+| **Kiro** | `.kiro/settings/mcp.json` | `~/.kiro/settings/mcp.json` |
+| **Trae** | `.trae/mcp.json` | `~/.trae/mcp.json` |
 | **Zed** | `.zed/settings.json` | Platform Zed `settings.json` |
 | **Claude Code** | `.mcp.json` | `~/.claude.json` |
 | **Claude Desktop** | `.mcp.json` | Platform `Claude/claude_desktop_config.json` |
+| **OpenAI Codex (CLI & IDE)** | `.codex/config.toml` | `~/.codex/config.toml` (`[mcp_servers.magallan]`) |
 | **OpenCode** | `opencode.json` / `opencode.jsonc` | `$XDG_CONFIG_HOME/opencode/opencode.json` |
 | **Gemini CLI** | `.gemini/settings.json` | `~/.gemini/settings.json` |
 | **Any Other MCP Client** | `--config path/to/mcp.json` | Runs `magallan serve --workspace ...` |
+
+### How to Trigger & Use Magallan in Any IDE or AI Agent
+
+1. **One-time workspace setup:** Run `magallan init` and `magallan index` inside your repo (or install the 1-click Magallan extension inside VS Code / Cursor / Windsurf / Antigravity / Kiro / Trae / Zed / Claude Code).
+2. **Verify connection anytime:** Run `magallan doctor` and confirm `Editor MCP` lists your connected tools.
+3. **Inside your AI editor/agent:**
+   - **VS Code Copilot Chat:** Switch chat mode to **Agent**, ensure **Magallan** tools are toggled on (`#magallan_index`, `#magallan_query`, plus all 7 MCP tools), and ask normally (*"Index this repo"*, *"Who calls verify_token?"*, *"What changed recently?"*).
+   - **Cursor / Windsurf / Antigravity / Kiro / Trae:** Install the Magallan Open VSX extension (or run `magallan init` + reload window), then ask in Agent/Chat mode — rules and MCP are auto-loaded.
+   - **Zed:** Install the **Magallan** extension (or run `magallan init`), open the **Agent Panel**, and enable **Magallan** under Context Servers.
+   - **Claude Code:** Run `claude plugin install magallan-mcp@magallan` (or `magallan init`), verify with `/mcp`, or run `/magallan-mcp:overview` & `/magallan-mcp:doctor`.
+   - **OpenAI Codex (CLI & IDE):** Run `magallan init` (writes `[mcp_servers.magallan]` in `config.toml` + `AGENTS.md`), start Codex, and verify with `/mcp`.
+   - **Gemini CLI, OpenCode & Claude Desktop:** Run `magallan init`, launch the tool inside your project, and ask naturally — the AI routes code queries straight to Magallan MCP.
 
 ---
 
@@ -335,7 +356,7 @@ By default, Magallan keeps your repo clean and stores each project's index in an
 
 ## How to Report a Bug (GitHub Issues)
 
-Hit a bug or strange result? Please open a **GitHub Issue** and include these details so we can fix it fast:
+Hit a bug or strange result? Please open a **[GitHub Issue](https://github.com/23g-srihari/Magallan/issues)** and include these details so we can fix it fast:
 
 1. **Run these 3 commands inside your project folder and paste their output:**
    ```bash

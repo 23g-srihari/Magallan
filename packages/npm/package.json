@@ -1,9 +1,17 @@
 {
   "name": "magallan-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-setup, 100% local code indexer and token-packing MCP server across 118 languages.",
   "license": "MIT",
-  "author": "Magallan Contributors",
+  "author": "Hari",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/23g-srihari/Magallan.git"
+  },
+  "homepage": "https://github.com/23g-srihari/Magallan#readme",
+  "bugs": {
+    "url": "https://github.com/23g-srihari/Magallan/issues"
+  },
   "keywords": [
     "mcp",
     "code-indexer",

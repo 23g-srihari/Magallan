@@ -17,7 +17,10 @@ MAGALLAN_MCP_INSTRUCTIONS = (
     "search_code for targeted functions (or locations_only=True for file:line hits), "
     "get_symbol_deps for call traces/impact/tests, get_symbol for exact bodies, and "
     "get_recent_changes for git diffs. Use editor read/edit tools only for the exact "
-    "file_path:start-end lines returned by Magallan."
+    "file_path:start-end lines returned by Magallan. "
+    "If index_status or any tool reports the workspace is not indexed yet, DO NOT run "
+    "indexing automatically — ask the user first to choose Fast vs Smart mode. "
+    "Always ask with options before running rebuild, remove, restore, or uninit."
 )
 
 

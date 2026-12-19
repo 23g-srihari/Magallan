@@ -18,9 +18,11 @@ from magallan.adapters.storage.sqlite_health import inspect_db_readonly
 from magallan.domain.indexing import (
     InitActionOutcome,
     InitPlanResult,
+    McpTargetFormat,
     McpTargetSpec,
     infer_mcp_root_key,
     merge_magallan_mcp_json,
+    merge_magallan_mcp_toml,
     render_universal_mcp_snippet,
     upsert_magallan_rule_block,
 )
@@ -75,13 +77,24 @@ def _apply_mcp_target(
         )
     try:
         raw_text = target_path.read_text(encoding="utf-8") if target_path.is_file() else None
-        updated_text, status = merge_magallan_mcp_json(
-            raw_text,
-            command=command,
-            args=args,
-            root_key=None if spec.scope == "custom" else spec.root_key,
-            config_label=spec.config_path,
+        is_toml = (
+            spec.root_key == McpTargetFormat.CODEX_TOML or target_path.suffix.lower() == ".toml"
         )
+        if is_toml:
+            updated_text, status = merge_magallan_mcp_toml(
+                raw_text,
+                command=command,
+                args=args,
+                config_label=spec.config_path,
+            )
+        else:
+            updated_text, status = merge_magallan_mcp_json(
+                raw_text,
+                command=command,
+                args=args,
+                root_key=None if spec.scope == "custom" else spec.root_key,
+                config_label=spec.config_path,
+            )
         if not dry_run and status in {"created", "updated"}:
             atomic_write_text(target_path, updated_text)
         return InitActionOutcome(

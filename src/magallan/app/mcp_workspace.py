@@ -79,6 +79,7 @@ class McpWorkspaceRuntime:
         self._embedder_builder = embedder_builder
         self._reranker_builder = reranker_builder
         self._auto_index_max_files = AUTO_INDEX_MAX_FILES
+        self._allow_auto_index = False
         self._indexing_deps_factory: DepsFactory | None = None
         self._use_global_storage = False
         self._data_dir_override: Path | None = None
@@ -89,12 +90,14 @@ class McpWorkspaceRuntime:
         self,
         *,
         max_files: int = AUTO_INDEX_MAX_FILES,
+        allow_auto_index: bool = False,
         deps_factory: DepsFactory | None = None,
         use_global_storage: bool = False,
         data_dir_override: Path | None = None,
     ) -> None:
-        """Configure auto-index threshold, test deps, and AppData global storage."""
+        """Configure auto-index opt-in, threshold, test deps, and AppData global storage."""
         self._auto_index_max_files = max_files
+        self._allow_auto_index = allow_auto_index
         self._indexing_deps_factory = deps_factory
         self._use_global_storage = use_global_storage
         self._data_dir_override = data_dir_override
@@ -141,6 +144,7 @@ class McpWorkspaceRuntime:
             resolved,
             effective_settings,
             auto_index_max_files=self._auto_index_max_files,
+            allow_auto_index=self._allow_auto_index,
             deps_factory=self._indexing_deps_factory,
         )
         with self._lock:
@@ -317,12 +321,18 @@ class McpWorkspaceRuntime:
         )
         alert = format_checkpoint_stop_alert(checkpoint)
         alert_line = f"\nAlert: {alert}" if alert is not None else ""
+        action_line = (
+            "\nAction: Not indexed yet — ask the user to choose Fast vs Smart mode "
+            "before running `magallan index`."
+            if health.total_files == 0
+            else ""
+        )
         return (
             f"Workspace: {resolved.as_posix()}\n"
             f"State: {mode_label} | DB Healthy: {health.is_healthy}\n"
             f"Files: {health.total_files} | Symbols: {health.total_symbols} "
             f"| Embedded Vectors: {health.embedded_symbols}\n"
-            f"Checkpoint: {cp_note}{alert_line}"
+            f"Checkpoint: {cp_note}{alert_line}{action_line}"
         )
 
 

@@ -202,3 +202,45 @@ test("activate still registers all commands even if vscode.lm throws proposal er
     }
   }
 });
+
+test("magallan_index tool requires explicit modal approval and honors user mode or plan choice", async () => {
+  const mock = createMockVscode("C:\\Projects\\DemoRepo");
+  const executedCalls = [];
+  const context = {
+    subscriptions: [],
+    workspaceState: { get: () => undefined, update: async () => {} },
+  };
+  activate(context, {
+    vscode: mock.vscode,
+    resolveCliCommand: () => ({ command: "magallan.exe", baseArgs: [], source: "path" }),
+    runJsonCommand: async () => ({ exitCode: 0, data: null, stdout: "", stderr: "" }),
+    runTextCommand: async (_cmd, args) => {
+      executedCalls.push(args);
+      return { exitCode: 0, stdout: "ok", stderr: "" };
+    },
+  });
+
+  const indexTool = mock.registeredTools.get("magallan_index");
+  // Default mock returns undefined -> user cancelled -> zero CLI calls!
+  const declined = await indexTool.invoke({ input: { mode: "fast" } }, undefined);
+  assert.equal(executedCalls.length, 0);
+  assert.match(declined.content[0].value, /cancelled or not approved/i);
+
+  // User overrides AI suggestion ('fast') with Smart mode
+  mock.vscode.window.showInformationMessage = async () => "Index Smart (Local AI)";
+  await indexTool.invoke({ input: { mode: "fast" } }, undefined);
+  assert.deepEqual(executedCalls[0], [
+    "index",
+    "--mode",
+    "smart",
+    "--yes",
+    "--workspace",
+    "C:\\Projects\\DemoRepo",
+  ]);
+
+  for (const sub of context.subscriptions) {
+    if (sub && typeof sub.dispose === "function") {
+      sub.dispose();
+    }
+  }
+});

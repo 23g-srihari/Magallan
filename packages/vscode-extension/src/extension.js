@@ -263,6 +263,7 @@ function activate(context, deps = {}) {
     getUseLocal,
     refreshAll,
     notifyMcpChanged: () => mcpHandle.fireChanged(),
+    runTextCommand: deps.runTextCommand,
   });
 
   context.subscriptions.push(

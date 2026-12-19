@@ -104,6 +104,7 @@ def test_global_appdata_storage_leaves_repo_clean_and_supports_local_opt_in(
     (mcp_repo / "src" / "svc.py").write_text("def run() -> int:\n    return 2\n", encoding="utf-8")
     with McpWorkspaceRuntime(default_root=mcp_repo) as runtime:
         runtime.configure_auto_index(
+            allow_auto_index=True,
             deps_factory=lambda _r: IndexingDependencies(
                 parser=_FakeCodeParser(), free_bytes_fn=lambda: 50_000_000_000
             ),

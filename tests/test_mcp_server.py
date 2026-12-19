@@ -130,21 +130,38 @@ def test_broad_root_and_path_traversal_guards(tmp_path: Path) -> None:
 
 
 def test_mcp_zero_cli_auto_instant_index_and_large_repo_shield(tmp_path: Path) -> None:
-    """Auto-index unindexed repos on first MCP query and guard oversized repos from timeouts."""
+    """Ask before indexing by default in MCP, and guard oversized repos when opted in."""
     small_repo = tmp_path / "fresh_repo"
     _write_sample_repo(small_repo, "charge_card", "validate_card")
 
     parser = _FakeCodeParser()
-    with McpWorkspaceRuntime(default_root=small_repo) as runtime:
-        runtime.configure_auto_index(
+    with McpWorkspaceRuntime(default_root=small_repo) as ask_rt:
+        ask_rt.configure_auto_index(
             max_files=50,
             deps_factory=lambda _r: IndexingDependencies(
                 parser=parser, free_bytes_fn=lambda: 50_000_000_000
             ),
         )
-        assert "Not indexed yet" in runtime.index_status()
-        overview = runtime.get_repo_overview()
-        assert "Repo Overview" in overview
+        status_text = ask_rt.index_status()
+        assert "Not indexed yet" in status_text
+        assert "ask the user" in status_text
+        prompt_text = ask_rt.get_repo_overview()
+        assert "Do NOT run indexing automatically" in prompt_text
+        assert "Fast Mode" in prompt_text
+        assert "Smart Mode" in prompt_text
+        assert "--local" not in prompt_text
+        assert "--plan" not in prompt_text
+        assert "Not indexed yet" in ask_rt.index_status()
+
+    with McpWorkspaceRuntime(default_root=small_repo) as runtime:
+        runtime.configure_auto_index(
+            max_files=50,
+            allow_auto_index=True,
+            deps_factory=lambda _r: IndexingDependencies(
+                parser=parser, free_bytes_fn=lambda: 50_000_000_000
+            ),
+        )
+        assert "Repo Overview" in runtime.get_repo_overview()
         assert "Instant Mode" in runtime.index_status()
 
     capped_repo = tmp_path / "capped_repo"
@@ -153,7 +170,7 @@ def test_mcp_zero_cli_auto_instant_index_and_large_repo_shield(tmp_path: Path) -
         "def extra() -> int:\n    return 1\n", encoding="utf-8"
     )
     with McpWorkspaceRuntime(default_root=capped_repo) as capped_rt:
-        capped_rt.configure_auto_index(max_files=1)
+        capped_rt.configure_auto_index(max_files=1, allow_auto_index=True)
         notice = capped_rt.get_repo_overview()
         assert "exceeds MCP auto-index cap 1" in notice
 
@@ -181,9 +198,10 @@ def test_mcp_fastmcp_all_seven_tools_and_multi_repo_isolation(tmp_path: Path) ->
         reranker_builder=_build_rerank,
     ) as runtime:
         runtime.configure_auto_index(
+            allow_auto_index=True,
             deps_factory=lambda _r: IndexingDependencies(
                 parser=_FakeCodeParser(), free_bytes_fn=lambda: 50_000_000_000
-            )
+            ),
         )
         server = create_mcp_server(runtime)
         assert server.instructions == MAGALLAN_MCP_INSTRUCTIONS
@@ -299,16 +317,25 @@ def test_mcp_stdio_subprocess_jsonrpc_handshake(tmp_path: Path) -> None:
     )
     inited_note = json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"})
     list_req = json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
-    proc = subprocess.run(
+    with subprocess.Popen(
         [sys.executable, "-m", "magallan", "serve", "--workspace", str(repo)],
-        input=f"{init_req}\n{inited_note}\n{list_req}\n",
-        capture_output=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=15,
-        check=False,
-    )
-    assert proc.returncode == 0
-    lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-    assert any(msg.get("id") == 1 and "result" in msg for msg in lines)
-    tools_msg = next(msg for msg in lines if msg.get("id") == 2)
-    assert {tool["name"] for tool in tools_msg["result"]["tools"]} == EXPECTED_TOOLS
+        encoding="utf-8",
+    ) as proc:
+        assert proc.stdin is not None
+        assert proc.stdout is not None
+        proc.stdin.write(f"{init_req}\n")
+        proc.stdin.flush()
+        init_msg = json.loads(proc.stdout.readline())
+        assert init_msg.get("id") == 1
+        assert "result" in init_msg
+        proc.stdin.write(f"{inited_note}\n{list_req}\n")
+        proc.stdin.flush()
+        tools_msg = json.loads(proc.stdout.readline())
+        proc.stdin.close()
+        proc.wait(timeout=15)
+        assert proc.returncode == 0
+        assert {tool["name"] for tool in tools_msg["result"]["tools"]} == EXPECTED_TOOLS

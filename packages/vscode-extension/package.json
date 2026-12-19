@@ -2,7 +2,7 @@
   "name": "magallan-mcp",
   "displayName": "Magallan — Local AI Code Map & MCP",
   "description": "Zero-setup, 100% local code indexer and token-packing MCP server across 118 languages for VS Code, Cursor, Windsurf, and Antigravity.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "magallan",
   "license": "MIT",
   "icon": "resources/icon.png",
@@ -92,7 +92,7 @@
         "name": "magallan_index",
         "toolReferenceName": "magallan_index",
         "displayName": "Magallan: Index Workspace",
-        "modelDescription": "Index or re-index the active codebase with Magallan (fast or smart local AI mode) and connect AI Editor MCP.",
+        "modelDescription": "ONLY call after asking the user to choose Fast vs Smart mode and confirming indexing. Indexes or re-indexes the active codebase with Magallan and connects AI Editor MCP.",
         "canBeReferencedInPrompt": true,
         "inputSchema": {
           "type": "object",

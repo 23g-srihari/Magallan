@@ -38,9 +38,27 @@ function registerSingleTool(vscode, context, name, invokeFn, output) {
   }
 }
 
+async function promptForIndexApproval(vscode, folderName, requestedMode) {
+  const buttons =
+    requestedMode === "smart"
+      ? ["Index Smart (Local AI)", "Index Fast"]
+      : ["Index Fast", "Index Smart (Local AI)"];
+  const picked = await vscode.window.showInformationMessage(
+    `Magallan: AI wants to index "${folderName}" (suggested: ${requestedMode} mode). Choose how to proceed:`,
+    { modal: true },
+    ...buttons
+  );
+  if (!picked) {
+    return null;
+  }
+  return picked.startsWith("Index Smart") ? "smart" : "fast";
+}
+
 function registerLanguageModelTools(vscode, context, ctx) {
   const { output } = ctx;
-  const resolveRootAndArgs = async (subArgs, cancellationToken) => {
+  const runText = ctx.runTextCommand || runTextCommand;
+
+  const resolveContext = async () => {
     const cmdSpec = ctx.getCmdSpec();
     if (!cmdSpec) {
       return {
@@ -52,12 +70,17 @@ function registerLanguageModelTools(vscode, context, ctx) {
     if (!folder) {
       return { ok: false, text: "No workspace folder is open." };
     }
+    return { ok: true, cmdSpec, folder };
+  };
+
+  const runInTarget = async (target, subArgs, cancellationToken) => {
+    const { cmdSpec, folder } = target;
     const localFlags = ctx.getUseLocal() ? ["--local"] : [];
     const fullArgs = [...subArgs, "--workspace", folder.uri.fsPath, ...localFlags];
     if (output) {
       output.appendLine(`\n[magallan:ai-tool] > ${cmdSpec.command} ${fullArgs.join(" ")}`);
     }
-    const res = await runTextCommand(cmdSpec, fullArgs, {
+    const res = await runText(cmdSpec, fullArgs, {
       cwd: folder.uri.fsPath,
       cancellationToken,
       onOutput: (chunk) => {
@@ -77,13 +100,29 @@ function registerLanguageModelTools(vscode, context, ctx) {
     };
   };
 
+  const resolveRootAndArgs = async (subArgs, cancellationToken) => {
+    const target = await resolveContext();
+    if (!target.ok) {
+      return target;
+    }
+    return runInTarget(target, subArgs, cancellationToken);
+  };
+
   const r1 = registerSingleTool(
     vscode,
     context,
     "magallan_index",
     async (input, token) => {
-      const mode = input && input.mode === "smart" ? "smart" : "fast";
-      const out = await resolveRootAndArgs(["index", "--mode", mode, "--yes"], token);
+      const target = await resolveContext();
+      if (!target.ok) {
+        return target.text;
+      }
+      const requestedMode = input && input.mode === "smart" ? "smart" : "fast";
+      const approved = await promptForIndexApproval(vscode, target.folder.name, requestedMode);
+      if (!approved) {
+        return "Indexing was cancelled or not approved by the user. Do NOT re-run indexing without user permission.";
+      }
+      const out = await runInTarget(target, ["index", "--mode", approved, "--yes"], token);
       if (out.ok && out.cmdSpec && out.folder) {
         await connectEditorViaInit(out.cmdSpec, out.folder.uri.fsPath, ctx.getUseLocal(), output);
         await ctx.refreshAll();

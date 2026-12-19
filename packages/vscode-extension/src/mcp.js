@@ -41,7 +41,7 @@ function registerNativeMcpProvider(vscode, context, getRuntimeConfig, output) {
           config.cmdSpec.command,
           [...(config.cmdSpec.baseArgs || []), ...args],
           undefined,
-          "0.1.0"
+          "0.1.1"
         );
       });
     },

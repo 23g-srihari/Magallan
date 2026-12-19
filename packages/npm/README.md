@@ -17,7 +17,7 @@ npx -y magallan-mcp doctor
 Once installed, you can use `magallan` or `magallan-mcp` from any project folder:
 
 ```bash
-magallan init                    # Connect VS Code, Cursor, Windsurf, Zed, Claude, Antigravity, Gemini CLI
+magallan init                    # Connect VS Code, Cursor, Windsurf, Kiro, Trae, Zed, Claude, Codex, Antigravity, OpenCode, Gemini CLI
 magallan index                   # Index the repository (Fast Mode or Smart Local AI Mode)
 magallan "how does auth work"    # Ask plain-English questions via the $0.00 CLI Auto-Router
 magallan overview                # Zoom 1: Repository overview

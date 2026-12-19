@@ -29,7 +29,9 @@ from magallan.domain.indexing import (
     DoctorCheckItem,
     DoctorCheckStatus,
     DoctorCommandOutcome,
+    McpTargetFormat,
     format_bytes_human,
+    is_magallan_configured_in_toml,
 )
 
 _WARN_SSD_BYTES = 2_000_000_000
@@ -143,7 +145,12 @@ def _check_editor_mcp(resolved: Path, home_dir: Path | None) -> DoctorCheckItem:
                 raw_text = cfg_path.read_text(encoding="utf-8")
             except OSError:
                 continue
-            if '"magallan"' in raw_text:
+            is_connected = (
+                is_magallan_configured_in_toml(raw_text)
+                if target.root_key == McpTargetFormat.CODEX_TOML
+                else '"magallan"' in raw_text
+            )
+            if is_connected:
                 connected.append(target.editor_name)
     if connected:
         names = ", ".join(dict.fromkeys(connected))

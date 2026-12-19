@@ -5,7 +5,7 @@ from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
 
 from tree_sitter import Node, Parser, Tree
-from tree_sitter_language_pack import get_parser
+from tree_sitter_language_pack import get_language_cache_only, get_parser
 
 from magallan.adapters.parsing.ast_helpers import (
     classify_symbol_kind,
@@ -72,10 +72,13 @@ def _get_thread_parser(grammar_name: str) -> Parser:
     try:
         loaded = get_parser(grammar_name)
     except Exception as exc:
-        raise ParsingError(
-            f"Failed to load tree-sitter grammar {grammar_name!r}: {exc}",
-            context={"grammar_name": grammar_name},
-        ) from exc
+        try:
+            loaded = Parser(get_language_cache_only(grammar_name))
+        except Exception:
+            raise ParsingError(
+                f"Failed to load tree-sitter grammar {grammar_name!r}: {exc}",
+                context={"grammar_name": grammar_name},
+            ) from exc
     pool[grammar_name] = loaded
     return loaded
 

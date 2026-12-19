@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "magallan-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Zero-setup, ultra-fast local code indexer and token-packing MCP server."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Magallan Contributors" }]
+authors = [{ name = "Hari" }]
 keywords = [
     "mcp",
     "code-indexer",
@@ -43,6 +43,11 @@ dependencies = [
     "tree-sitter>=0.25.0,<1.0.0",
     "tree-sitter-language-pack>=1.28.0,<2.0.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/23g-srihari/Magallan"
+Repository = "https://github.com/23g-srihari/Magallan"
+Issues = "https://github.com/23g-srihari/Magallan/issues"
 
 [project.optional-dependencies]
 dev = [

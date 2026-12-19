@@ -33,16 +33,21 @@ Route every coding question to the matching tool first:
 - See recent git edits mapped to touched functions & tests -> `get_recent_changes`
 - Check whether the repo index is ready/fresh -> `index_status`
 
-Only use raw file read/edit tools on the exact `file_path:start-end` lines returned by Magallan."""
+Only use raw file read/edit tools on the exact `file_path:start-end` lines returned by Magallan.
+
+Rule: NEVER run `magallan index`, `rebuild`, `remove`, `restore`, or `uninit` automatically.
+ALWAYS ask the user first with the available options (Fast vs Smart mode, or
+`--keep-backup` vs full delete)."""
 
 
 class McpTargetFormat(StrEnum):
-    """Top-level JSON key conventions used across standard AI coding editors."""
+    """Top-level config key conventions used across standard AI coding editors."""
 
     MCP_SERVERS = "mcpServers"
     VSCODE_SERVERS = "servers"
     ZED_CONTEXT_SERVERS = "context_servers"
     OPENCODE_MCP = "mcp"
+    CODEX_TOML = "mcp_servers"
 
 
 class McpTargetSpec(MagallanContract):
@@ -113,6 +118,8 @@ def infer_mcp_root_key(
                 return fmt
     lowered_parts = {part.lower() for part in config_path.parts}
     name_lower = config_path.name.lower()
+    if name_lower == "config.toml" or config_path.suffix.lower() == ".toml":
+        return McpTargetFormat.CODEX_TOML
     if name_lower in {"opencode.json", "opencode.jsonc"}:
         return McpTargetFormat.OPENCODE_MCP
     if name_lower == "settings.json" and ("zed" in lowered_parts or ".zed" in lowered_parts):

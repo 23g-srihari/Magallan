@@ -1,0 +1,12 @@
+[package]
+name = "magallan_zed_extension"
+version = "0.1.1"
+edition = "2021"
+license = "MIT"
+description = "Zed Context Server extension for Magallan MCP across 118 languages."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+zed_extension_api = "0.7.0"

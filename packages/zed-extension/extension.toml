@@ -1,0 +1,9 @@
+id = "magallan-mcp"
+name = "Magallan"
+version = "0.1.1"
+schema_version = 1
+authors = ["Hari"]
+description = "Zero-setup, 100% local code indexer and token-packing MCP server across 118 languages."
+repository = "https://github.com/23g-srihari/Magallan"
+
+[context_servers.magallan]

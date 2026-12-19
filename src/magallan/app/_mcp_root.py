@@ -88,9 +88,10 @@ def ensure_workspace_indexed(
     settings: MagallanSettings,
     *,
     auto_index_max_files: int,
+    allow_auto_index: bool = False,
     deps_factory: object = None,
 ) -> str | None:
-    """Ensure Phase 1 Instant Mode is ready on first query unless repo exceeds sync threshold."""
+    """Return an ask-first prompt when unindexed unless auto-indexing is explicitly enabled."""
     with SqliteIndexStore(workspace_root, settings=settings) as store:
         health = store.health()
         if health.is_healthy and health.total_files > 0:
@@ -99,6 +100,13 @@ def ensure_workspace_indexed(
     candidate_count = len(scan_result.candidates)
     if candidate_count == 0:
         return "Workspace has zero supported code files to index."
+    if not allow_auto_index:
+        return (
+            f"This workspace is not indexed yet ({candidate_count} source files found). "
+            "Do NOT run indexing automatically. Ask the user which mode they want:\n"
+            "  - Fast Mode (`magallan index --mode fast`): instant exact + AST search\n"
+            "  - Smart Mode (`magallan index --mode smart`): adds local AI meaning search"
+        )
     if candidate_count > auto_index_max_files:
         return (
             f"Large workspace ({candidate_count} source files exceeds MCP auto-index cap "

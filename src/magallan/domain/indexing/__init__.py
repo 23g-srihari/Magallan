@@ -1,5 +1,10 @@
 """Pure indexing diff, ignore rules, scan contracts, and FTS5 query primitives."""
 
+from magallan.domain.indexing._toml_mcp import (
+    is_magallan_configured_in_toml,
+    merge_magallan_mcp_toml,
+    remove_magallan_mcp_toml,
+)
 from magallan.domain.indexing.care_outcomes import (
     BackupCliStatus,
     BackupCommandOutcome,
@@ -251,15 +256,18 @@ __all__ = [
     "has_project_manifest_name",
     "infer_mcp_root_key",
     "is_dangerous_broad_root",
+    "is_magallan_configured_in_toml",
     "is_prunable_workspace_entry",
     "is_transient_editor_temp_path",
     "is_watch_control_path",
     "matches_ignore_rules",
     "merge_magallan_mcp_json",
+    "merge_magallan_mcp_toml",
     "parse_ignore_lines",
     "pause_checkpoint",
     "plan_file_sync",
     "remove_magallan_mcp_json",
+    "remove_magallan_mcp_toml",
     "remove_magallan_rule_block",
     "render_magallan_rule_section",
     "render_universal_mcp_snippet",

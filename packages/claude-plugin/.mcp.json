@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "magallan": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "magallan-mcp@0.1.1",
+        "serve"
+      ]
+    }
+  }
+}

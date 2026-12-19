@@ -239,6 +239,7 @@ def discover_project_rule_targets(
         global_rules: tuple[tuple[str, Path, bool], ...] = (
             ("Gemini Rules", home / ".gemini" / "GEMINI.md", (home / ".gemini").is_dir()),
             ("Claude User Rules", home / ".claude" / "CLAUDE.md", (home / ".claude").is_dir()),
+            ("Codex User Rules", home / ".codex" / "AGENTS.md", (home / ".codex").is_dir()),
             (
                 "OpenCode User Rules",
                 base_dirs["config"] / "opencode" / "AGENTS.md",
